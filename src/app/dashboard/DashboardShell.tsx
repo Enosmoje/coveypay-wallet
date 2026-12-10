@@ -12,12 +12,13 @@ import { useWallet } from "@/components/wallet/WalletProvider";
 import { cn } from "@/lib/cn";
 
 const NAV = [
-  { href: "/dashboard", label: "Wallet", icon: Home },
-  { href: "/dashboard/cards", label: "Cards", icon: CreditCard },
-  { href: "/dashboard/pay", label: "Pay", icon: QrCode },
-  { href: "/dashboard/spending", label: "Spending", icon: ChartColumn },
-  { href: "/dashboard/scanner", label: "Scam Shield", icon: ScanSearch },
-  { href: "/dashboard/security", label: "Security", icon: ShieldCheck },
+  // fg = icon colour (always on), pill = bubble behind the icon on the current tab, bar = top marker.
+  { href: "/dashboard", label: "Wallet", icon: Home, fg: "text-navy-700", pill: "bg-navy-500/25", bar: "bg-navy-700" },
+  { href: "/dashboard/cards", label: "Cards", icon: CreditCard, fg: "text-indigo-700", pill: "bg-indigo-100", bar: "bg-indigo-700" },
+  { href: "/dashboard/pay", label: "Pay", icon: QrCode, fg: "text-lagoon-700", pill: "bg-lagoon-100", bar: "bg-lagoon-700" },
+  { href: "/dashboard/spending", label: "Spending", icon: ChartColumn, fg: "text-emerald-700", pill: "bg-emerald-100", bar: "bg-emerald-700" },
+  { href: "/dashboard/scanner", label: "Scam Shield", icon: ScanSearch, fg: "text-violet-700", pill: "bg-violet-100", bar: "bg-violet-700" },
+  { href: "/dashboard/security", label: "Security", icon: ShieldCheck, fg: "text-amber-700", pill: "bg-amber-100", bar: "bg-amber-700" },
 ];
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
@@ -134,19 +135,26 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Mobile bottom nav */}
       <nav aria-label="Main (bottom)" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <div className="grid grid-cols-6">
-          {NAV.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active(href) ? "page" : undefined}
-              className={cn(
-                "flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium leading-tight",
-                active(href) ? "text-navy-700" : "text-slate-500",
-              )}
-            >
-              <Icon className="h-5 w-5" /> {label}
-            </Link>
-          ))}
+          {NAV.map(({ href, label, icon: Icon, fg, pill, bar }) => {
+            const on = active(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={on ? "page" : undefined}
+                className={cn(
+                  "relative flex flex-col items-center gap-0.5 pb-2 pt-1.5 text-[10px] leading-tight",
+                  on ? "font-semibold text-navy-950" : "font-medium text-slate-600",
+                )}
+              >
+                {on && <span aria-hidden className={cn("absolute inset-x-3 top-0 h-0.5 rounded-full", bar)} />}
+                <span aria-hidden className={cn("grid h-7 w-11 place-items-center rounded-full transition-colors", on && pill)}>
+                  <Icon className={cn("h-5 w-5", fg)} strokeWidth={on ? 2.4 : 2} />
+                </span>
+                {label}
+              </Link>
+            );
+          })}
         </div>
         <Disclaimer className="pb-1.5 text-[10px] leading-tight text-slate-400" />
       </nav>
