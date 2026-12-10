@@ -38,30 +38,30 @@ export default function WalletHome() {
         <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-lagoon-400/25 blur-3xl" />
         <p className="text-sm text-silver-200">Available balance</p>
         <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{centsToZar(wallet.balanceZarCents)}</p>
-        <p className="mt-1 text-xs text-slate-400">ZAR wallet · {activeCards} active card{activeCards === 1 ? "" : "s"}</p>
+        <p className="mt-1 text-xs text-white/80">ZAR wallet · {activeCards} active card{activeCards === 1 ? "" : "s"}</p>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div className="rounded-2xl bg-white/5 p-3">
-            <p className="text-xs text-slate-400">Spent today</p>
+            <p className="text-xs text-white/80">Spent today</p>
             <p className="font-semibold tabular-nums">{centsToZar(c.dayKey === todayKey() ? c.dayCents : 0)}</p>
           </div>
           <div className="rounded-2xl bg-white/5 p-3">
-            <p className="text-xs text-slate-400">Spent this month</p>
+            <p className="text-xs text-white/80">Spent this month</p>
             <p className="font-semibold tabular-nums">{centsToZar(c.monthCents)}</p>
           </div>
         </div>
 
         <div className="mt-3 rounded-2xl bg-white/5 p-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 text-slate-300">
+            <span className="flex items-center gap-1.5 text-white/90">
               <Globe2 className="h-3.5 w-3.5" /> SARB cross-border allowance {c.yearKey}
             </span>
-            <span className="tabular-nums text-slate-400">{sdaPct.toFixed(sdaPct < 1 ? 2 : 0)}%</span>
+            <span className="tabular-nums text-white/80">{sdaPct.toFixed(sdaPct < 1 ? 2 : 0)}%</span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
             <div className="h-full rounded-full bg-lagoon-400" style={{ width: `${Math.max(sdaPct, 0.8)}%` }} />
           </div>
-          <p className="mt-1.5 text-xs tabular-nums text-slate-400">
+          <p className="mt-1.5 text-xs tabular-nums text-white/80">
             {centsToZar(c.crossBorderYearCents)} / {centsToZar(SARB_SDA_YEAR_CENTS)} single discretionary allowance
           </p>
         </div>

@@ -56,7 +56,7 @@ export function SecurityCenter() {
 
       <section className="weave relative rounded-2xl bg-gradient-to-br from-navy-900 to-navy-700 p-4 text-white">
         <div className="flex items-center justify-between">
-          <span className="text-sm text-slate-300">Verification level</span>
+          <span className="text-sm text-white/90">Verification level</span>
           <span className="flex items-center gap-1 text-sm font-medium">
             <Lock className="h-3.5 w-3.5" /> {level}/3 active
           </span>
@@ -75,7 +75,7 @@ export function SecurityCenter() {
             );
           })}
         </div>
-        <p className="mt-3 text-[11px] text-slate-400">
+        <p className="mt-3 text-[11px] text-white/80">
           Checks stay valid for {status?.stepUpWindowMin ?? 15} minutes, then you&apos;ll be asked again.
         </p>
       </section>
