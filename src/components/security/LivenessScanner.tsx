@@ -40,7 +40,7 @@ export function LivenessScanner({
   const [stepIdx, setStepIdx] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
   const [reasons, setReasons] = useState<string[]>([]);
-  const [readout, setReadout] = useState<{ yaw: number; gaze: number; blink: number } | null>(null);
+  const [readout, setReadout] = useState<{ yaw: number; gaze: number; blink: number; mouth: number } | null>(null);
   const [showReadout, setShowReadout] = useState(false);
 
   const onFrameRef = useRef<(s: FaceSignals, v: HTMLVideoElement) => void>(() => {});
@@ -112,7 +112,7 @@ export function LivenessScanner({
 
       if (showReadoutRef.current) {
         const r = tracker.rel(s);
-        setReadout({ yaw: r.yaw, gaze: r.gaze, blink: s.blink });
+        setReadout({ yaw: r.yaw, gaze: r.gaze, blink: s.blink, mouth: Math.max(s.jawOpen, s.mouthGap) });
       }
       if (issue) return;
 
@@ -275,7 +275,7 @@ export function LivenessScanner({
         </button>
         {showReadout && readout && (
           <p className="mt-1 font-mono text-xs text-slate-500">
-            yaw {readout.yaw.toFixed(2)} · gaze {readout.gaze.toFixed(2)} · blink {readout.blink.toFixed(2)}
+            yaw {readout.yaw.toFixed(2)} · gaze {readout.gaze.toFixed(2)} · blink {readout.blink.toFixed(2)} · mouth {readout.mouth.toFixed(2)}
           </p>
         )}
       </div>

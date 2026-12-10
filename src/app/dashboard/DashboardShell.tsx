@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CloudUpload, CreditCard, Home, LogIn, LogOut, QrCode, RotateCcw, ScanSearch, ShieldCheck, ShoppingCart } from "lucide-react";
+import { ChartColumn, CloudUpload, CreditCard, Home, LogIn, LogOut, QrCode, RotateCcw, ScanSearch, ShieldCheck, ShoppingCart } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
 import { Button } from "@/components/ui";
 import { CheckoutDialog } from "@/components/wallet/CheckoutDialog";
@@ -15,6 +15,7 @@ const NAV = [
   { href: "/dashboard", label: "Wallet", icon: Home },
   { href: "/dashboard/cards", label: "Cards", icon: CreditCard },
   { href: "/dashboard/pay", label: "Pay", icon: QrCode },
+  { href: "/dashboard/spending", label: "Spending", icon: ChartColumn },
   { href: "/dashboard/scanner", label: "Scam Shield", icon: ScanSearch },
   { href: "/dashboard/security", label: "Security", icon: ShieldCheck },
 ];
@@ -123,13 +124,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
               className={cn(
-                "flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
+                "flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium leading-tight",
                 active(href) ? "text-navy-700" : "text-slate-500",
               )}
             >

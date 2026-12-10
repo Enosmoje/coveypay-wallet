@@ -235,3 +235,21 @@ export async function dbSave(state: WalletState) {
   }
   return data as number;
 }
+
+/** Up to a year of ledger rows for the Spending page (newest first). */
+export async function dbLedgerHistory(account: Account, days = 365, limit = 2000): Promise<LedgerEntry[]> {
+  const db = adminClient();
+  const { data: w } = await db.from("wallets").select("id").eq("user_id", account.id).maybeSingle<{ id: string }>();
+  if (!w) return [];
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const { data, error } = await db
+    .from("ledger_entries")
+    .select("*")
+    .eq("wallet_id", w.id)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(limit)
+    .returns<LedgerRow[]>();
+  if (error) throw new Error(`Couldn't load history: ${error.message}`);
+  return (data ?? []).map(toEntry);
+}

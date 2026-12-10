@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, ArchiveRestore, Check, Copy, Eye, EyeOff, Flame, Globe2, Lock, Plus, ShieldCheck, ShoppingCart, Snowflake } from "lucide-react";
+import { Archive, ArchiveRestore, Check, Copy, CopyCheck, Eye, EyeOff, Flame, Globe2, Lock, Plus, RefreshCcw, ShieldCheck, ShoppingCart, Snowflake } from "lucide-react";
+import { ReplaceCardDialog } from "@/components/wallet/ReplaceCardDialog";
 import { Badge, Button, Card, Slider, Switch } from "@/components/ui";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { VirtualCardView, type Revealed } from "@/components/wallet/VirtualCardView";
@@ -25,6 +26,7 @@ export function CardsManager() {
   const [preset, setPreset] = useState<{ domain?: string; cap?: number }>({});
   const [copied, setCopied] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
 
   // Deep links: ?new=single[&lock=domain&cap=cents]
   useEffect(() => {
@@ -63,7 +65,7 @@ export function CardsManager() {
     }
     setBusy("reveal");
     try {
-      let r = await act<{ pan?: string; cvv?: string; expiry?: string; stepUp?: boolean; reasons?: string[] }>("reveal", { cardId: selected.id });
+      let r = await act<{ pan?: string; cvv?: string; expiry?: string; name?: string; stepUp?: boolean; reasons?: string[] }>("reveal", { cardId: selected.id });
       if (r.stepUp) {
         const ok = await stepUp(r.reasons ?? ["Showing full card details"]);
         if (!ok) return;
@@ -71,7 +73,7 @@ export function CardsManager() {
       }
       if (r.pan) {
         const id = selected.id;
-        setRevealed((x) => ({ ...x, [id]: { pan: r.pan!, cvv: r.cvv!, expiry: r.expiry! } }));
+        setRevealed((x) => ({ ...x, [id]: { pan: r.pan!, cvv: r.cvv!, expiry: r.expiry!, name: r.name } }));
         setTimeout(() => setRevealed((x) => ({ ...x, [id]: null })), REVEAL_MS);
       }
     } catch (e) {
@@ -154,7 +156,7 @@ export function CardsManager() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="space-y-5 p-5">
+        <Card className="min-w-0 space-y-5 p-5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-auto font-semibold">{selected.label}</h2>
             <Badge tone={single ? "amber" : "slate"}>{single ? "SINGLE_USE" : "STANDARD"}</Badge>
@@ -162,28 +164,40 @@ export function CardsManager() {
           </div>
 
           {rev ? (
-            <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+            <div className="space-y-1 rounded-2xl border border-mist-deep bg-mist/60 p-3">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Card details</p>
               {[
-                ["Card number", rev.pan, rev.pan.replace(/(\d{4})(?=\d)/g, "$1 ")],
-                ["Expiry", rev.expiry, rev.expiry],
-                ["CVV", rev.cvv, rev.cvv],
-              ].map(([k, raw, shown]) => (
-                <div key={k} className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-slate-500">{k}</span>
-                  <span className="ml-auto font-mono text-sm font-semibold">{shown}</span>
-                  <button onClick={() => copy(raw, k)} className="rounded-lg p-1.5 text-slate-500 hover:bg-white" aria-label={`Copy ${k}`}>
+                ["Name on card", (rev.name ?? data.wallet.ownerName).toUpperCase(), (rev.name ?? data.wallet.ownerName).toUpperCase(), false],
+                ["Card number", rev.pan, rev.pan.replace(/(\d{4})(?=\d)/g, "$1 "), true],
+                ["Expiry date", rev.expiry, rev.expiry, true],
+                ["Security code (CVV)", rev.cvv, rev.cvv, true],
+              ].map(([k, raw, shown, mono]) => (
+                <div key={k as string} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-3 py-2">
+                  <span className="w-24 shrink-0 text-xs leading-tight text-slate-500">{k}</span>
+                  <span className={`ml-auto min-w-0 truncate text-right text-sm font-semibold text-slate-900 ${mono ? "font-mono" : ""}`}>{shown}</span>
+                  <button onClick={() => copy(raw as string, k as string)} className="rounded-lg p-1.5 text-slate-500 hover:bg-mist" aria-label={`Copy ${k}`}>
                     {copied === k ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                   </button>
                 </div>
               ))}
-              <p className="text-[11px] text-slate-400">Simulated test numbers. Hides automatically in 30 seconds.</p>
+              <div className="flex items-center justify-between pt-1">
+                <p className="text-[11px] text-slate-400">Simulated numbers · hides in 30 seconds</p>
+                <button
+                  onClick={() =>
+                    copy(`Name: ${(rev.name ?? data.wallet.ownerName).toUpperCase()}\nCard: ${rev.pan}\nExpiry: ${rev.expiry}\nCVV: ${rev.cvv}`, "all")
+                  }
+                  className="flex items-center gap-1 text-xs font-medium text-lagoon-700"
+                >
+                  {copied === "all" ? <Check className="h-3.5 w-3.5" /> : <CopyCheck className="h-3.5 w-3.5" />} Copy all
+                </button>
+              </div>
             </div>
           ) : null}
 
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" onClick={reveal} loading={busy === "reveal"} disabled={burned}>
               {rev ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              {rev ? "Hide details" : "Reveal details"}
+              {rev ? "Hide details" : "Show card details"}
             </Button>
             <Button
               variant="outline"
@@ -216,6 +230,13 @@ export function CardsManager() {
                   aria-label="International spend"
                 />
               </Row>
+              {selected.cardType === "STANDARD" && (
+                <Row icon={RefreshCcw} title="Replace card" desc="Used it somewhere shady? Get a new number, expiry and CVV.">
+                  <Button variant="outline" size="sm" onClick={() => setReplaceOpen(true)} className="border-rose-200 text-rose-700 hover:bg-rose-50">
+                    Replace
+                  </Button>
+                </Row>
+              )}
               {selected.lockedDomain && (
                 <Row icon={Lock} title="Store lock" desc={`Only works at ${selected.lockedDomain}`}>
                   <span />
@@ -274,6 +295,16 @@ export function CardsManager() {
           </div>
         </Card>
       </div>
+
+      <ReplaceCardDialog
+        card={selected}
+        open={replaceOpen}
+        onOpenChange={setReplaceOpen}
+        onReplaced={(id) => {
+          setRevealed({});
+          setSelectedId(id);
+        }}
+      />
 
       <BurnableCardDialog
         open={newOpen}

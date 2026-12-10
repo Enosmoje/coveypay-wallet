@@ -5,7 +5,7 @@ import type { PublicCard } from "@/lib/wallet/types";
 import { centsToZar } from "@/lib/money";
 import { cn } from "@/lib/cn";
 
-export type Revealed = { pan: string; cvv: string; expiry: string } | null;
+export type Revealed = { pan: string; cvv: string; expiry: string; name?: string } | null;
 
 export function VirtualCardView({
   card,

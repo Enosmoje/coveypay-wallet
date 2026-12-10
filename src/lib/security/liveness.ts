@@ -27,7 +27,7 @@ export const STEP_COPY: Record<LivenessStep, { title: string; hint: string }> = 
   TURN_LEFT: { title: "Turn left", hint: "Slowly turn your head to your left" },
   TURN_RIGHT: { title: "Turn right", hint: "Slowly turn your head to your right" },
   SMILE: { title: "Smile", hint: "Give us a big smile" },
-  OPEN_MOUTH: { title: "Open mouth", hint: "Open your mouth wide" },
+  OPEN_MOUTH: { title: "Open your mouth", hint: "Open wide, like saying \"aah\", and hold for a second" },
   BLINK_TWICE: { title: "Blink twice", hint: "Blink both eyes two times" },
   LOOK_LEFT: { title: "Eyes left", hint: "Move only your eyes to the dot. Keep your head still" },
   LOOK_RIGHT: { title: "Eyes right", hint: "Move only your eyes to the dot. Keep your head still" },

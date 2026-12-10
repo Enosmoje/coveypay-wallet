@@ -12,7 +12,8 @@ export type FaceSignals = {
   faces: number;
   blink: number; // 0..1
   smile: number; // 0..1
-  jawOpen: number; // 0..1
+  jawOpen: number; // 0..1 (model's own estimate; weak for many faces)
+  mouthGap: number; // lip gap / mouth width, measured from landmarks (~0 closed, 0.4+ wide open)
   yaw: number; // ~ -1..1 head turn
   gaze: number; // ~ -1..1 iris position inside the eye
   faceWidth: number; // fraction of frame width
@@ -23,7 +24,7 @@ export type FaceSignals = {
 };
 
 const EMPTY: FaceSignals = {
-  faces: 0, blink: 0, smile: 0, jawOpen: 0, yaw: 0, gaze: 0,
+  faces: 0, blink: 0, smile: 0, jawOpen: 0, mouthGap: 0, yaw: 0, gaze: 0,
   faceWidth: 0, centerX: 0.5, centerY: 0.5, landmarks: null, irises: [],
 };
 
@@ -34,6 +35,9 @@ const CHEEK_B = 454;
 const EYE_A = [33, 133] as const; // corners of one eye
 const EYE_B = [362, 263] as const; // corners of the other eye
 const IRIS_CENTERS = [468, 473] as const;
+const LIP_INNER_TOP = 13;
+const LIP_INNER_BOTTOM = 14;
+const MOUTH_CORNERS = [78, 308] as const; // inner corners
 const IRIS_RING_A = [469, 470, 471, 472];
 const IRIS_RING_B = [474, 475, 476, 477];
 
@@ -82,8 +86,15 @@ export function readSignals(res: FaceLandmarkerResult): FaceSignals {
         })
       : [];
 
+  // Lip gap relative to mouth width: works even when the jawOpen score stays low.
+  const top = lm[LIP_INNER_TOP], bottom = lm[LIP_INNER_BOTTOM];
+  const cA = lm[MOUTH_CORNERS[0]], cB = lm[MOUTH_CORNERS[1]];
+  const width = Math.hypot(cA.x - cB.x, cA.y - cB.y);
+  const mouthGap = width > 0.005 ? Math.hypot(top.x - bottom.x, top.y - bottom.y) / width : 0;
+
   return {
     faces,
+    mouthGap,
     blink: (g("eyeBlinkLeft") + g("eyeBlinkRight")) / 2,
     smile: (g("mouthSmileLeft") + g("mouthSmileRight")) / 2,
     jawOpen: g("jawOpen"),
@@ -179,8 +190,9 @@ export class StepTracker {
         active = s.smile > 0.6;
         break;
       case "OPEN_MOUTH":
-        neutral = s.jawOpen < 0.2;
-        active = s.jawOpen > 0.45;
+        // Either signal is enough: the model's jawOpen score OR the measured lip gap.
+        neutral = s.jawOpen < 0.2 && s.mouthGap < 0.18;
+        active = s.jawOpen > 0.3 || s.mouthGap > 0.32;
         break;
       case "LOOK_LEFT":
         neutral = gaze < 0.08;

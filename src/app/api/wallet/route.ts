@@ -6,6 +6,8 @@ import {
   isRequestUsed,
   markRequestUsed,
   purchase,
+  REPLACE_REASONS,
+  replaceCard,
   setArchived,
   updateCard,
   updateSettings,
@@ -79,6 +81,7 @@ export async function GET() {
  *   createCard    { cardType, label?, limitCents, lockedDomain? }
  *   updateCard    { cardId, frozen?, internationalEnabled?, limitCents?, label? }  (unfreeze needs a scan just now)
  *   archiveCard   { cardId, archived }            -> burned cards only
+ *   replaceCard   { cardId, reason }              -> new number/CVV/expiry, old card burned (needs a scan just now)
  *   settings      { confirmOnline }
  *   reveal        { cardId }                      -> needs a fresh fingerprint/face check
  *   purchase      { cardId, merchantName, merchantUrl?, currency, amountCents, confirmToken? }
@@ -135,6 +138,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, ...(await snapshot(state)) });
       }
 
+      case "replaceCard": {
+        const gate = await needsScan("Replacing your card");
+        if (gate) return gate;
+        const reason = REPLACE_REASONS[body.reason as keyof typeof REPLACE_REASONS] ?? REPLACE_REASONS.OTHER;
+        const r = replaceCard(state, String(body.cardId));
+        await saveState(r.state);
+        console.info("[card] replaced", { reason, oldLast4: r.old.panLast4, newLast4: r.card.panLast4 });
+        return NextResponse.json({ ok: true, cardId: r.card.id, oldLast4: r.old.panLast4, newLast4: r.card.panLast4, reason, ...(await snapshot(r.state)) });
+      }
+
       case "archiveCard": {
         state = setArchived(state, String(body.cardId), body.archived !== false);
         await saveState(state);
@@ -154,7 +167,7 @@ export async function POST(req: NextRequest) {
         if (!su.fresh) {
           return NextResponse.json({ stepUp: true, reasons: ["Showing full card details"] }, { status: 401 });
         }
-        return NextResponse.json({ pan: card.simulatedPan, cvv: card.simulatedCvv, expiry: card.expiry });
+        return NextResponse.json({ pan: card.simulatedPan, cvv: card.simulatedCvv, expiry: card.expiry, name: state.wallet.ownerName });
       }
 
       case "purchase":

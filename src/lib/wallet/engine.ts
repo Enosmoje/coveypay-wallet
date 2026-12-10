@@ -435,3 +435,55 @@ export function setArchived(state: WalletState, id: string, archived: boolean): 
     cards: state.cards.map((c) => (c.id === id ? { ...c, archivedAt: archived ? Date.now() : undefined } : c)),
   };
 }
+
+// ---------- replacement ----------
+
+export const REPLACE_REASONS = {
+  SUSPICIOUS_SITE: "Used on a suspicious website",
+  DETAILS_LEAKED: "Card details may have leaked",
+  UNKNOWN_CHARGE: "I don't recognise a charge",
+  LOST_DEVICE: "Lost my phone / device",
+  OTHER: "Other",
+} as const;
+export type ReplaceReason = keyof typeof REPLACE_REASONS;
+
+/**
+ * Replace a compromised Everyday card: a brand-new number, expiry and CVV
+ * with the same name, limit, USD setting and this month's spend so far.
+ * The old card is burned (can never be charged again) and archived.
+ */
+export function replaceCard(state: WalletState, id: string): { state: WalletState; card: VirtualCard; old: VirtualCard } {
+  const old = state.cards.find((c) => c.id === id);
+  if (!old) throw new WalletError("Card not found.");
+  if (old.status === "BURNED") throw new WalletError("This card is already burned.");
+  if (old.cardType !== "STANDARD") throw new WalletError("Single-use cards can't be replaced. Just create a new one.");
+
+  const fresh = newCard({
+    label: old.label.replace(/ \(replaced\)$/, ""),
+    cardType: "STANDARD",
+    limitCents: old.spendLimitZarCents,
+    network: old.network,
+    internationalEnabled: old.internationalEnabled,
+  });
+  // Don't reuse the old last 4 digits, so the two are easy to tell apart.
+  if (fresh.panLast4 === old.panLast4) return replaceCard(state, id);
+
+  const replacement: VirtualCard = { ...fresh, spentMonthCents: old.spentMonthCents, spentMonthKey: old.spentMonthKey };
+  const now = Date.now();
+  const retired: VirtualCard = {
+    ...old,
+    label: `${old.label.replace(/ \(replaced\)$/, "").slice(0, 21)} (replaced)`,
+    status: "BURNED",
+    burnedAt: now,
+    archivedAt: now,
+  };
+  const cards = state.cards.map((c) => (c.id === id ? retired : c));
+  // Keep storage small: at most 4 archived cards in the working set (all stay in the database).
+  const archived = cards.filter((c) => c.archivedAt);
+  const drop = new Set(archived.slice(0, Math.max(0, archived.length - 4)).map((c) => c.id));
+  return {
+    state: { ...state, cards: [...cards.filter((c) => !drop.has(c.id)), replacement] },
+    card: replacement,
+    old: retired,
+  };
+}
