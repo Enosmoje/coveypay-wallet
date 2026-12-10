@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mediapipe wasm is copied from node_modules on install
+/public/mediapipe/wasm/
+!.env.example
