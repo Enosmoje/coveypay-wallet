@@ -2,6 +2,7 @@
 
 import { Flame, Globe2, ShieldAlert, Store, XCircle } from "lucide-react";
 import { categoryStyle } from "@/lib/categoryStyle";
+import Link from "next/link";
 import { Badge, Card } from "@/components/ui";
 import { centsToUsd, centsToZar } from "@/lib/money";
 import type { LedgerEntry, PublicCard } from "@/lib/wallet/types";
@@ -27,7 +28,9 @@ export function TransactionFeed({ ledger, cards, limit }: { ledger: LedgerEntry[
     <Card className="divide-y divide-slate-100">
       <div className="flex items-center justify-between px-5 py-4">
         <h2 className="font-semibold">Transactions</h2>
-        <span className="text-xs text-slate-400">Last {Math.min(rows.length, 30)}</span>
+        <Link href="/dashboard/statements" className="text-xs font-medium text-lagoon-700 underline">
+          Statements
+        </Link>
       </div>
       {rows.length === 0 && <p className="px-5 py-8 text-center text-sm text-slate-500">No transactions yet.</p>}
       {rows.map((e) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, Globe2, HeartPulse, Info, ShieldCheck, Table2, Wallet } from "lucide-react";
 import { Card, Segmented } from "@/components/ui";
 import { useWallet } from "@/components/wallet/WalletProvider";
@@ -45,7 +46,12 @@ export default function SpendingPage() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <HeartPulse className="h-6 w-6 text-lagoon-600" /> Spending health
           </h1>
-          <p className="text-sm text-slate-500">Where your money goes, from your card payments.</p>
+          <p className="text-sm text-slate-500">
+            Where your money goes, from your card payments.{" "}
+            <Link href="/dashboard/statements" className="font-medium text-lagoon-700 underline">
+              Monthly statements
+            </Link>
+          </p>
         </div>
         <div className="w-full sm:w-80">
           <Segmented value={period} onChange={setPeriod} options={(Object.keys(PERIOD_LABEL) as Period[]).map((p) => ({ value: p, label: PERIOD_LABEL[p] }))} />
