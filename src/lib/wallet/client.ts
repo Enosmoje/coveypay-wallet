@@ -9,6 +9,7 @@ export type WalletSnapshot = {
   fx: FxQuote;
   security: { fresh: boolean; hasPasskeys: boolean };
   settings: { confirmOnline: boolean };
+  account: { mode: "account"; email: string | null; name: string } | { mode: "demo"; accountsAvailable: boolean };
 };
 
 /** "Approve this purchase?" request, 3-D Secure style. */

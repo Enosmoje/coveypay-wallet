@@ -59,8 +59,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     });
     const json = await res.json().catch(() => ({}));
     if (json.wallet && json.cards) {
-      const { wallet, cards, ledger, fx, security, settings } = json;
-      setData({ wallet, cards, ledger, fx, security, settings });
+      const { wallet, cards, ledger, fx, security, settings, account } = json;
+      setData({ wallet, cards, ledger, fx, security, settings, account });
     }
     if (!res.ok && !json.stepUp) throw new Error(json.error || "Request failed");
     return json as T;

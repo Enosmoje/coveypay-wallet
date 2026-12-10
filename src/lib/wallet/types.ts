@@ -77,6 +77,8 @@ export type Wallet = {
   settings?: WalletSettings;
   /** IDs of confirmation / till requests already paid, so none can be charged twice. */
   usedRequestIds?: string[];
+  /** Database row version for safe concurrent saves (account mode only). */
+  version?: number;
   createdAt: number;
 };
 

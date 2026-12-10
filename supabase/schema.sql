@@ -1,78 +1,79 @@
--- CoveyPay schema (Supabase / PostgreSQL)
+-- CoveyPay schema (Supabase / PostgreSQL). Safe to run more than once.
 -- Money rule: every amount is BIGINT cents. FX rates are NUMERIC, never float.
--- Demo mode (no Supabase) keeps the same shapes in signed cookies: src/lib/wallet/store.ts
+-- The browser never talks to these tables: the Next.js server does, with the
+-- service-role key, and saves each change atomically via save_wallet_state().
 
 create extension if not exists "pgcrypto";
-
--- ---------------------------------------------------------------- enums
-do $$ begin
-  create type card_type   as enum ('STANDARD', 'SINGLE_USE');
-  create type card_status as enum ('ACTIVE', 'FROZEN', 'BURNED');
-  create type ledger_type as enum ('DEPOSIT', 'PURCHASE', 'REFUND');
-  create type ledger_status as enum ('COMPLETED', 'DECLINED');
-  create type currency_code as enum ('ZAR', 'USD');
-  create type scam_verdict as enum ('SAFE', 'CAUTION', 'DANGER');
-exception when duplicate_object then null; end $$;
 
 -- ---------------------------------------------------------------- wallets
 create table if not exists public.wallets (
   id                 uuid primary key default gen_random_uuid(),
   user_id            uuid not null unique references auth.users (id) on delete cascade,
+  owner_name         text not null default 'CoveyPay user',
   currency           text not null default 'ZAR' check (currency = 'ZAR'),
   balance_zar_cents  bigint not null default 500000 check (balance_zar_cents >= 0),
+  counters           jsonb not null default '{}'::jsonb,   -- day / month / SARB-year spend
+  settings           jsonb not null default '{}'::jsonb,   -- e.g. { "confirmOnline": true }
+  used_request_ids   text[] not null default '{}',         -- paid confirmations / till codes
+  version            int not null default 0,               -- optimistic locking
   created_at         timestamptz not null default now()
 );
 
 -- ---------------------------------------------------------------- virtual cards
 create table if not exists public.virtual_cards (
-  id                     uuid primary key default gen_random_uuid(),
+  id                     uuid primary key,
   wallet_id              uuid not null references public.wallets (id) on delete cascade,
   label                  text not null,
-  card_type              card_type not null default 'STANDARD',
-  network                text not null default 'VISA' check (network in ('VISA', 'MASTERCARD')),
+  card_type              text not null check (card_type in ('STANDARD', 'SINGLE_USE')),
+  network                text not null check (network in ('VISA', 'MASTERCARD')),
   pan_last4              text not null check (pan_last4 ~ '^\d{4}$'),
   simulated_pan          text not null,          -- prototype only; a real issuer never stores PANs here
   simulated_cvv          text not null,
   expiry                 text not null,          -- MM/YY
   spend_limit_zar_cents  bigint not null check (spend_limit_zar_cents > 0),
   international_enabled  boolean not null default true,
-  status                 card_status not null default 'ACTIVE',
+  status                 text not null check (status in ('ACTIVE', 'FROZEN', 'BURNED')),
+  spent_month_cents      bigint not null default 0,
+  spent_month_key        text not null,
   locked_domain          text,
   burned_at              timestamptz,
   created_at             timestamptz not null default now(),
   constraint burned_has_time check (status <> 'BURNED' or burned_at is not null)
 );
-create index if not exists virtual_cards_wallet_idx on public.virtual_cards (wallet_id);
+create index if not exists virtual_cards_wallet_idx on public.virtual_cards (wallet_id, created_at);
 
 -- ---------------------------------------------------------------- ledger (append-only)
 create table if not exists public.ledger_entries (
-  id                     uuid primary key default gen_random_uuid(),
+  id                     uuid primary key,
   wallet_id              uuid not null references public.wallets (id) on delete cascade,
   card_id                uuid references public.virtual_cards (id) on delete set null,
-  type                   ledger_type not null,
+  type                   text not null check (type in ('DEPOSIT', 'PURCHASE', 'REFUND')),
   merchant_name          text not null,
   merchant_url           text,
   category               text,
-  original_currency      currency_code not null,
+  method                 text check (method in ('PAYSHAP', 'INSTANT_EFT', 'BANK_TRANSFER')),
+  channel                text check (channel in ('ONLINE', 'IN_STORE')),
+  original_currency      text not null check (original_currency in ('ZAR', 'USD')),
   original_amount_cents  bigint not null check (original_amount_cents > 0),
-  fx_rate                numeric(12, 6),         -- ZAR per USD; null for ZAR
+  fx_rate                numeric(12, 6),          -- ZAR per USD; null for ZAR
   fx_fee_zar_cents       bigint not null default 0,
   zar_amount_cents       bigint not null check (zar_amount_cents >= 0),
-  status                 ledger_status not null,
+  status                 text not null check (status in ('COMPLETED', 'DECLINED')),
   decline_reason         text,
-  scam_verdict           scam_verdict,
+  scam_verdict           text check (scam_verdict in ('SAFE', 'CAUTION', 'DANGER')),
+  card_burned            boolean not null default false,
   created_at             timestamptz not null default now(),
   constraint usd_has_rate check (original_currency = 'ZAR' or fx_rate is not null)
 );
 create index if not exists ledger_wallet_time_idx on public.ledger_entries (wallet_id, created_at desc);
 
--- Ledger is immutable: no updates or deletes, ever (refunds are new rows).
-create or replace function public.ledger_is_append_only() returns trigger language plpgsql as $$
+-- Ledger rows can never be changed (a refund is a new row). Deleting an account cascades.
+create or replace function public.ledger_is_append_only() returns trigger language plpgsql set search_path = public as $$
 begin
   raise exception 'ledger_entries is append-only';
 end $$;
 drop trigger if exists ledger_no_update on public.ledger_entries;
-create trigger ledger_no_update before update or delete on public.ledger_entries
+create trigger ledger_no_update before update on public.ledger_entries
   for each row execute function public.ledger_is_append_only();
 
 -- ---------------------------------------------------------------- scam scans
@@ -83,16 +84,15 @@ create table if not exists public.scam_scans (
   domain           text not null,
   domain_age_days  int,
   risk_score       int not null check (risk_score between 0 and 100),
-  verdict          scam_verdict not null,
+  verdict          text not null check (verdict in ('SAFE', 'CAUTION', 'DANGER')),
   findings         jsonb not null default '[]',
   created_at       timestamptz not null default now()
 );
 create index if not exists scam_scans_domain_idx on public.scam_scans (domain, created_at desc);
 
--- ---------------------------------------------------------------- security
--- Passkeys (fingerprint / Face ID). Only PUBLIC keys are stored; no biometric data.
+-- ---------------------------------------------------------------- security (for later phases)
 create table if not exists public.passkey_credentials (
-  id            text primary key,                 -- WebAuthn credential ID (base64url)
+  id            text primary key,
   user_id       uuid not null references auth.users (id) on delete cascade,
   public_key    bytea not null,
   counter       bigint not null default 0,
@@ -104,59 +104,78 @@ create table if not exists public.passkey_credentials (
   last_used_at  timestamptz
 );
 
--- Verification audit trail (pass/fail only: no images, no landmarks).
-create table if not exists public.security_events (
-  id          uuid primary key default gen_random_uuid(),
-  user_id     uuid not null references auth.users (id) on delete cascade,
-  factor      text not null check (factor in ('PASSKEY', 'FACE_LIVENESS', 'EYE_LIVENESS')),
-  passed      boolean not null,
-  reasons     jsonb not null default '[]',
-  created_at  timestamptz not null default now()
-);
-
--- ---------------------------------------------------------------- purchase as one transaction
--- Called by the server (service role) so balance, card and ledger can never disagree.
-create or replace function public.record_purchase(
-  p_wallet uuid, p_card uuid, p_merchant text, p_url text, p_category text,
-  p_currency currency_code, p_original_cents bigint, p_fx_rate numeric, p_fee_cents bigint,
-  p_zar_cents bigint, p_verdict scam_verdict
-) returns uuid language plpgsql security definer as $$
-declare v_card public.virtual_cards; v_id uuid;
+-- ---------------------------------------------------------------- atomic save
+-- Saves balance, cards and new ledger rows in ONE transaction, and only if
+-- nobody else changed the wallet since it was read (version check).
+create or replace function public.save_wallet_state(
+  p_wallet_id uuid,
+  p_expected_version int,
+  p_balance bigint,
+  p_counters jsonb,
+  p_settings jsonb,
+  p_used text[],
+  p_cards jsonb,
+  p_ledger jsonb
+) returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare v int;
 begin
-  select * into v_card from public.virtual_cards where id = p_card and wallet_id = p_wallet for update;
-  if v_card.status <> 'ACTIVE' then raise exception 'card not active'; end if;
-
-  update public.wallets set balance_zar_cents = balance_zar_cents - p_zar_cents
-   where id = p_wallet and balance_zar_cents >= p_zar_cents;
-  if not found then raise exception 'insufficient balance'; end if;
-
-  insert into public.ledger_entries (wallet_id, card_id, type, merchant_name, merchant_url, category,
-    original_currency, original_amount_cents, fx_rate, fx_fee_zar_cents, zar_amount_cents, status, scam_verdict)
-  values (p_wallet, p_card, 'PURCHASE', p_merchant, p_url, p_category,
-    p_currency, p_original_cents, p_fx_rate, p_fee_cents, p_zar_cents, 'COMPLETED', p_verdict)
-  returning id into v_id;
-
-  if v_card.card_type = 'SINGLE_USE' then
-    update public.virtual_cards set status = 'BURNED', burned_at = now() where id = p_card;
+  update wallets
+     set balance_zar_cents = p_balance, counters = p_counters, settings = p_settings,
+         used_request_ids = p_used, version = version + 1
+   where id = p_wallet_id and version = p_expected_version
+  returning version into v;
+  if v is null then
+    raise exception 'stale_wallet' using errcode = '40001';
   end if;
-  return v_id;
+
+  insert into virtual_cards as vc (id, wallet_id, label, card_type, network, pan_last4, simulated_pan, simulated_cvv,
+    expiry, spend_limit_zar_cents, international_enabled, status, spent_month_cents, spent_month_key,
+    locked_domain, burned_at, created_at)
+  select c.id, p_wallet_id, c.label, c.card_type, c.network, c.pan_last4, c.simulated_pan, c.simulated_cvv,
+    c.expiry, c.spend_limit_zar_cents, c.international_enabled, c.status, c.spent_month_cents, c.spent_month_key,
+    c.locked_domain, c.burned_at, c.created_at
+  from jsonb_to_recordset(p_cards) as c(id uuid, label text, card_type text, network text, pan_last4 text,
+    simulated_pan text, simulated_cvv text, expiry text, spend_limit_zar_cents bigint, international_enabled boolean,
+    status text, spent_month_cents bigint, spent_month_key text, locked_domain text, burned_at timestamptz,
+    created_at timestamptz)
+  on conflict (id) do update set
+    label = excluded.label, spend_limit_zar_cents = excluded.spend_limit_zar_cents,
+    international_enabled = excluded.international_enabled, status = excluded.status,
+    spent_month_cents = excluded.spent_month_cents, spent_month_key = excluded.spent_month_key,
+    burned_at = excluded.burned_at
+  where vc.wallet_id = p_wallet_id
+    and vc.status <> 'BURNED';  -- a burned card can never come back to life
+
+  insert into ledger_entries (id, wallet_id, card_id, type, merchant_name, merchant_url, category, method, channel,
+    original_currency, original_amount_cents, fx_rate, fx_fee_zar_cents, zar_amount_cents, status, decline_reason,
+    scam_verdict, card_burned, created_at)
+  select l.id, p_wallet_id, l.card_id, l.type, l.merchant_name, l.merchant_url, l.category, l.method, l.channel,
+    l.original_currency, l.original_amount_cents, l.fx_rate, l.fx_fee_zar_cents, l.zar_amount_cents, l.status,
+    l.decline_reason, l.scam_verdict, coalesce(l.card_burned, false), l.created_at
+  from jsonb_to_recordset(p_ledger) as l(id uuid, card_id uuid, type text, merchant_name text, merchant_url text,
+    category text, method text, channel text, original_currency text, original_amount_cents bigint, fx_rate numeric,
+    fx_fee_zar_cents bigint, zar_amount_cents bigint, status text, decline_reason text, scam_verdict text,
+    card_burned boolean, created_at timestamptz)
+  on conflict (id) do nothing;
+
+  return v;
 end $$;
 
--- ---------------------------------------------------------------- row level security
+-- ---------------------------------------------------------------- lock it down
+-- Row level security on, and no direct table access for browser roles at all.
 alter table public.wallets             enable row level security;
 alter table public.virtual_cards       enable row level security;
 alter table public.ledger_entries      enable row level security;
 alter table public.scam_scans          enable row level security;
 alter table public.passkey_credentials enable row level security;
-alter table public.security_events     enable row level security;
 
--- Users can READ their own data. All writes go through the server with the service role.
-create policy "own wallet"   on public.wallets        for select using (auth.uid() = user_id);
-create policy "own cards"    on public.virtual_cards  for select using (wallet_id in (select id from public.wallets where user_id = auth.uid()));
-create policy "own ledger"   on public.ledger_entries for select using (wallet_id in (select id from public.wallets where user_id = auth.uid()));
-create policy "own scans"    on public.scam_scans     for select using (auth.uid() = user_id);
-create policy "own passkeys" on public.passkey_credentials for select using (auth.uid() = user_id);
-create policy "own security events" on public.security_events for select using (auth.uid() = user_id);
-
--- Never expose full simulated card numbers to the browser through the API.
-revoke select (simulated_pan, simulated_cvv) on public.virtual_cards from anon, authenticated;
+revoke all on public.wallets, public.virtual_cards, public.ledger_entries, public.scam_scans, public.passkey_credentials
+  from anon, authenticated;
+revoke execute on function public.save_wallet_state(uuid, int, bigint, jsonb, jsonb, text[], jsonb, jsonb)
+  from public, anon, authenticated;
+revoke execute on function public.ledger_is_append_only() from public, anon, authenticated;
+grant execute on function public.save_wallet_state(uuid, int, bigint, jsonb, jsonb, text[], jsonb, jsonb) to service_role;

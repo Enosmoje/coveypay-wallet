@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, Home, QrCode, RotateCcw, ScanSearch, ShieldCheck, ShoppingCart } from "lucide-react";
+import { CloudUpload, CreditCard, Home, LogIn, LogOut, QrCode, RotateCcw, ScanSearch, ShieldCheck, ShoppingCart } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
 import { Button } from "@/components/ui";
 import { CheckoutDialog } from "@/components/wallet/CheckoutDialog";
@@ -26,6 +26,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [path, refresh]);
   const active = (href: string) => (href === "/dashboard" ? path === href : path.startsWith(href));
+
+  const isAccount = data?.account.mode === "account";
+  const canSignUp = data?.account.mode === "demo" && data.account.accountsAvailable;
+
+  async function signOut() {
+    await fetch("/api/auth/signout", { method: "POST" });
+    window.location.href = "/";
+  }
 
   async function reset() {
     if (!confirm("Reset the demo wallet back to R 5,000.00 with one card?")) return;
@@ -54,12 +62,26 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="mt-auto space-y-3">
           <div className="rounded-xl bg-white/5 p-3">
-            <p className="text-xs text-silver-400">Signed in as</p>
+            <p className="text-xs text-silver-400">{isAccount ? "Signed in as" : "Demo wallet for"}</p>
             <p className="text-sm font-medium text-white">{data?.wallet.ownerName ?? "…"}</p>
+            {data?.account.mode === "account" && data.account.email && <p className="truncate text-xs text-silver-400">{data.account.email}</p>}
           </div>
-          <button onClick={reset} className="flex items-center gap-2 px-3 text-xs text-slate-500 hover:text-slate-300">
-            <RotateCcw className="h-3.5 w-3.5" /> Reset demo
-          </button>
+          {isAccount ? (
+            <button onClick={signOut} className="flex items-center gap-2 px-3 text-xs text-silver-300 hover:text-white">
+              <LogOut className="h-3.5 w-3.5" /> Sign out
+            </button>
+          ) : (
+            <>
+              {canSignUp && (
+                <Link href="/login?mode=signup" className="flex items-center gap-2 rounded-xl bg-lagoon-500/20 px-3 py-2 text-xs font-medium text-white ring-1 ring-lagoon-400/30 hover:bg-lagoon-500/30">
+                  <CloudUpload className="h-3.5 w-3.5" /> Create account to save
+                </Link>
+              )}
+              <button onClick={reset} className="flex items-center gap-2 px-3 text-xs text-silver-400 hover:text-white">
+                <RotateCcw className="h-3.5 w-3.5" /> Reset demo
+              </button>
+            </>
+          )}
         </div>
       </aside>
 
@@ -77,6 +99,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </Button>
         </div>
       </header>
+
+      {canSignUp && (
+        <div className="border-b border-lagoon-300/40 bg-lagoon-100">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 text-xs text-navy-800">
+            <span>You&apos;re using a demo wallet saved on this device only.</span>
+            <Link href="/login?mode=signup" className="flex shrink-0 items-center gap-1 font-semibold text-lagoon-700 underline">
+              <LogIn className="h-3.5 w-3.5" /> Create free account
+            </Link>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto max-w-5xl px-4 pb-28 pt-5 md:pb-10">{children}</main>
 

@@ -9,9 +9,14 @@ export default function Landing() {
       <header className="weave sticky top-0 z-30 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 shadow-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <Logo dark />
-          <Link href="/dashboard" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-lagoon-500 px-4 text-sm font-medium text-white hover:bg-lagoon-600">
-            Launch Wallet Demo <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/login" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white sm:inline-flex">
+              Sign in
+            </Link>
+            <Link href="/dashboard" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-lagoon-500 px-4 text-sm font-medium text-white hover:bg-lagoon-600">
+              Launch Wallet Demo <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -40,7 +45,13 @@ export default function Landing() {
                   <ScanSearch className="h-4 w-4" /> Try Scam Scanner Free
                 </a>
               </div>
-              <p className="mt-4 text-xs text-slate-500">No sign-up. Demo wallet loads with R 5,000.00 of play money.</p>
+              <p className="mt-4 text-xs text-silver-300">
+                No sign-up needed for the demo (R 5,000.00 of play money).{" "}
+                <Link href="/login?mode=signup" className="font-medium text-lagoon-300 underline">
+                  Create a free account
+                </Link>{" "}
+                to keep your wallet across devices.
+              </p>
             </div>
 
             {/* Mock card stack */}

@@ -15,6 +15,7 @@ import { loadState, resetState, saveState, toPublic } from "@/lib/wallet/store";
 import { getUsdZar } from "@/lib/fx";
 import { stepUpStatus } from "@/lib/security/stepUp";
 import { getOrCreateUser } from "@/lib/security/session";
+import { currentAccount, supabaseConfigured } from "@/lib/supabase/server";
 import { randomId, shortCode, sign, verify } from "@/lib/security/signed";
 import { scanStore } from "@/lib/scam/scan";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
@@ -41,8 +42,16 @@ type ConfirmToken = {
 };
 
 async function snapshot(state: WalletState) {
-  const [fx, security] = await Promise.all([getUsdZar(), stepUpStatus()]);
-  return { ...toPublic(state), fx, security, settings: getSettings(state) };
+  const [fx, security, account] = await Promise.all([getUsdZar(), stepUpStatus(), currentAccount()]);
+  return {
+    ...toPublic(state),
+    fx,
+    security,
+    settings: getSettings(state),
+    account: account
+      ? { mode: "account" as const, email: account.email, name: account.name }
+      : { mode: "demo" as const, accountsAvailable: supabaseConfigured() },
+  };
 }
 
 /** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status, settings */

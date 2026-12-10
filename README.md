@@ -52,11 +52,24 @@ Camera and passkeys need HTTPS or `localhost`.
 
 Optional free keys: `GOOGLE_SAFE_BROWSING_API_KEY` (Google Cloud console), `EXCHANGERATE_API_KEY` (exchangerate-api.com, otherwise the free open endpoint is used). See `.env.example`.
 
-## Demo mode vs Supabase
+## Accounts (Supabase) and demo mode
 
-Demo mode stores each visitor's wallet in **compressed, HMAC-signed, httpOnly cookies** (`src/lib/wallet/store.ts`): no database, nobody can edit their balance, each browser gets its own R 5,000 wallet. Use **Reset demo** in the sidebar to start over.
+Two ways to use the app, side by side:
 
-`supabase/schema.sql` has the full production schema (wallets, virtual_cards, append-only ledger_entries, scam_scans, passkeys, security events, RLS, and an atomic `record_purchase` function). Swapping `store.ts` for a Supabase implementation is the next step for multi-device accounts.
+- **Demo mode** (no sign-in): each browser gets its own R 5,000 wallet in compressed, HMAC-signed, httpOnly cookies (`src/lib/wallet/store.ts`). Nobody can edit their own balance. **Reset demo** starts over.
+- **Accounts** (sign in at `/login`, email + password via Supabase Auth): the wallet lives in Postgres (`src/lib/wallet/dbStore.ts`) and follows you across devices.
+
+How accounts are kept safe:
+- The browser never touches the tables: every table has RLS on and **no** grants for `anon` / `authenticated`. Only the Next.js server reads and writes, using the service-role key.
+- Every change is saved by one SQL function, `save_wallet_state()`, in a single transaction with a **version check**, so two tabs can't double-spend.
+- `ledger_entries` is **append-only** (a trigger blocks updates).
+- Burned cards can't be un-burned, even by a buggy save.
+
+Schema: `supabase/schema.sql` (already applied to the CoveyPay Supabase project).
+
+Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable key) and `SUPABASE_SERVICE_ROLE_KEY` (secret key, server only). Accounts switch on only when all three are set; `/api/health` shows the status.
+
+In Supabase → Authentication → URL Configuration, set **Site URL** to your Vercel address and add `https://<your-site>/**` to **Redirect URLs** so email confirmation links come back to the app.
 
 ## Honest limits (read before showing a bank)
 

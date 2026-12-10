@@ -2,11 +2,14 @@ import "server-only";
 import { cookies } from "next/headers";
 import { signPacked, verifyPacked } from "@/lib/security/signed";
 import { getOrCreateUser } from "@/lib/security/session";
-import { seedState } from "./engine";
+import { WalletError, seedState } from "./engine";
+import { currentAccount } from "@/lib/supabase/server";
+import { dbLoad, dbSave } from "./dbStore";
 import type { LedgerEntry, PublicCard, VirtualCard, Wallet, WalletState } from "./types";
 
 /**
- * Demo-mode storage: the wallet lives in two compressed, HMAC-signed,
+ * Signed in with Supabase -> the wallet is in Postgres (dbStore.ts).
+ * Otherwise demo-mode storage: the wallet lives in two compressed, HMAC-signed,
  * httpOnly cookies, so it works on free serverless hosting with no database
  * and users can't edit their own balance. Swap this file for a Supabase
  * implementation (supabase/schema.sql) to go multi-device.
@@ -29,6 +32,8 @@ const opts = {
 };
 
 export async function loadState(): Promise<WalletState> {
+  const account = await currentAccount();
+  if (account) return dbLoad(account);
   const user = await getOrCreateUser();
   const jar = await cookies();
   const w = verifyPacked<WalletCookie>(jar.get(WALLET_COOKIE)?.value);
@@ -42,6 +47,11 @@ export async function loadState(): Promise<WalletState> {
 }
 
 export async function saveState(state: WalletState) {
+  const account = await currentAccount();
+  if (account) {
+    await dbSave(state);
+    return;
+  }
   const user = await getOrCreateUser();
   const jar = await cookies();
   jar.set(WALLET_COOKIE, signPacked<WalletCookie>({ v: 1, uid: user.id, wallet: state.wallet, cards: state.cards }), opts);
@@ -53,6 +63,9 @@ export async function saveState(state: WalletState) {
 }
 
 export async function resetState(): Promise<WalletState> {
+  if (await currentAccount()) {
+    throw new WalletError("Real accounts keep their full history, so they can't be reset. Sign out to use the demo wallet.");
+  }
   const user = await getOrCreateUser();
   const fresh = seedState(user.name);
   await saveState(fresh);

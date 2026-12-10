@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { randomId, sign, verify } from "./signed";
+import { currentAccount } from "@/lib/supabase/server";
 
 /**
  * Demo-mode session. Everything lives in signed, httpOnly cookies so the app
@@ -48,6 +49,9 @@ const cookieOpts = (maxAge: number) => ({
 });
 
 export async function getOrCreateUser(): Promise<DemoUser> {
+  // Signed-in Supabase account takes priority over the demo identity.
+  const account = await currentAccount();
+  if (account) return { id: account.id, name: account.name };
   const jar = await cookies();
   const existing = verify<DemoUser>(jar.get(C.user)?.value);
   if (existing) return existing;

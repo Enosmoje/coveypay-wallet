@@ -7,6 +7,7 @@ import { LivenessScanner } from "@/components/security/LivenessScanner";
 import { IrisScanDemo } from "@/components/security/IrisScanDemo";
 import { cn } from "@/lib/cn";
 import { PaymentSettings } from "@/components/wallet/PaymentSettings";
+import { AccountCard } from "@/components/wallet/AccountCard";
 
 type Factor = { lastAt: number | null; fresh: boolean };
 type Status = {
@@ -116,6 +117,8 @@ export function SecurityCenter() {
       </section>
 
       <PaymentSettings />
+
+      <AccountCard />
 
       <details className="rounded-xl bg-white/60 p-3 text-xs text-slate-600">
         <summary className="cursor-pointer font-medium text-slate-700">How does this work?</summary>
