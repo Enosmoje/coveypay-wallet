@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Copy, Eye, EyeOff, Flame, Globe2, Lock, Plus, ShoppingCart, Snowflake } from "lucide-react";
+import { Archive, ArchiveRestore, Check, Copy, Eye, EyeOff, Flame, Globe2, Lock, Plus, ShieldCheck, ShoppingCart, Snowflake } from "lucide-react";
 import { Badge, Button, Card, Slider, Switch } from "@/components/ui";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { VirtualCardView, type Revealed } from "@/components/wallet/VirtualCardView";
@@ -24,6 +24,7 @@ export function CardsManager() {
   const [newOpen, setNewOpen] = useState(false);
   const [preset, setPreset] = useState<{ domain?: string; cap?: number }>({});
   const [copied, setCopied] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
   // Deep links: ?new=single[&lock=domain&cap=cents]
   useEffect(() => {
@@ -35,14 +36,22 @@ export function CardsManager() {
   }, [params, router]);
 
   const cards = data?.cards ?? [];
-  const visible = [...cards].sort((a, b) => rank(a.status) - rank(b.status) || b.createdAt - a.createdAt);
-  const selected = cards.find((c) => c.id === selectedId) ?? visible[0];
+  const archivedCount = cards.filter((c) => c.archivedAt).length;
+  const visible = [...cards]
+    .filter((c) => (showArchived ? !!c.archivedAt : !c.archivedAt))
+    .sort((a, b) => rank(a.status) - rank(b.status) || b.createdAt - a.createdAt);
+  const selected = visible.find((c) => c.id === selectedId) ?? visible[0];
 
   useEffect(() => {
     setLimit(null);
   }, [selected?.id]);
 
-  if (!data || !selected) return <div className="h-64 animate-pulse rounded-3xl bg-slate-200" />;
+  if (!data) return <div className="h-64 animate-pulse rounded-3xl bg-white/60" />;
+  if (!selected) {
+    // e.g. the archive is empty after restoring the last card
+    if (showArchived) setTimeout(() => setShowArchived(false), 0);
+    return <div className="h-64 animate-pulse rounded-3xl bg-white/60" />;
+  }
   const rev = revealed[selected.id] ?? null;
   const single = selected.cardType === "SINGLE_USE";
   const burned = selected.status === "BURNED";
@@ -75,8 +84,28 @@ export function CardsManager() {
   async function update(patch: Record<string, unknown>, msg: string) {
     setBusy(Object.keys(patch)[0]);
     try {
-      await act("updateCard", { cardId: selected.id, ...patch });
+      // Unfreezing asks for a fingerprint / face scan first (the server insists).
+      let r = await act<{ stepUp?: boolean; reasons?: string[] }>("updateCard", { cardId: selected.id, ...patch });
+      if (r.stepUp) {
+        const ok = await stepUp(r.reasons ?? ["Confirming it's you"]);
+        if (!ok) return;
+        r = await act("updateCard", { cardId: selected.id, ...patch });
+        if (r.stepUp) throw new Error("Verification didn't go through. Please try again.");
+      }
       toast(msg);
+    } catch (e) {
+      toast((e as Error).message, "err");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function archive(archived: boolean) {
+    setBusy("archive");
+    try {
+      await act("archiveCard", { cardId: selected.id, archived });
+      toast(archived ? "Card archived" : "Card moved back to your list");
+      setSelectedId(null);
     } catch (e) {
       toast((e as Error).message, "err");
     } finally {
@@ -95,10 +124,17 @@ export function CardsManager() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Virtual cards</h1>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold">{showArchived ? "Archived cards" : "Virtual cards"}</h1>
+          {(archivedCount > 0 || showArchived) && (
+            <button onClick={() => { setShowArchived((v) => !v); setSelectedId(null); }} className="text-xs font-medium text-lagoon-700 underline">
+              {showArchived ? "← Back to my cards" : `Archived (${archivedCount})`}
+            </button>
+          )}
+        </div>
         <Button variant="amber" size="sm" onClick={() => { setPreset({}); setNewOpen(true); }}>
-          <Plus className="h-4 w-4" /> Single-use card
+          <Plus className="h-4 w-4" /> Single-use card <ShieldCheck className="h-3.5 w-3.5 opacity-70" />
         </Button>
       </div>
 
@@ -160,7 +196,11 @@ export function CardsManager() {
 
           {!burned ? (
             <div className="divide-y divide-slate-100">
-              <Row icon={Snowflake} title="Freeze card" desc="Blocks all payments until you unfreeze.">
+              <Row
+                icon={Snowflake}
+                title="Freeze card"
+                desc={selected.status === "FROZEN" ? "Unfreezing needs your fingerprint or a face scan." : "Blocks all payments until you unfreeze."}
+              >
                 <Switch
                   checked={selected.status === "FROZEN"}
                   disabled={busy === "frozen"}
@@ -183,9 +223,21 @@ export function CardsManager() {
               )}
             </div>
           ) : (
-            <p className="flex items-center gap-2 rounded-xl bg-orange-50 p-3 text-sm text-orange-800">
-              <Flame className="h-4 w-4" /> Used once and burned{selected.burnedAt ? ` on ${new Date(selected.burnedAt).toLocaleString("en-ZA")}` : ""}. It can never be charged again.
-            </p>
+            <div className="space-y-3">
+              <p className="flex items-center gap-2 rounded-xl bg-orange-50 p-3 text-sm text-orange-800">
+                <Flame className="h-4 w-4 shrink-0" /> Used once and burned{selected.burnedAt ? ` on ${new Date(selected.burnedAt).toLocaleString("en-ZA")}` : ""}. It can never be charged again.
+              </p>
+              {selected.archivedAt ? (
+                <Button variant="outline" className="w-full" loading={busy === "archive"} onClick={() => archive(false)}>
+                  <ArchiveRestore className="h-4 w-4" /> Move back to my cards
+                </Button>
+              ) : (
+                <Button variant="outline" className="w-full" loading={busy === "archive"} onClick={() => archive(true)}>
+                  <Archive className="h-4 w-4" /> Archive card
+                </Button>
+              )}
+              <p className="text-center text-[11px] text-slate-400">Archived cards stay in your transaction history.</p>
+            </div>
           )}
         </Card>
 

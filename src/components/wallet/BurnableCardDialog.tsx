@@ -23,7 +23,7 @@ export function BurnableCardDialog({
   presetCapCents?: number;
   onCreated?: (cardId: string) => void;
 }) {
-  const { act, toast } = useWallet();
+  const { act, toast, stepUp } = useWallet();
   const [label, setLabel] = useState("");
   const [cap, setCap] = useState("500");
   const [lock, setLock] = useState(true);
@@ -45,15 +45,23 @@ export function BurnableCardDialog({
     setBusy(true);
     setErr(null);
     try {
-      const r = await act<{ cardId: string }>("createCard", {
+      const payload = {
         cardType: "SINGLE_USE",
         label: label || "Single-use card",
         limitCents: cents,
         lockedDomain: lock && presetDomain ? presetDomain : undefined,
-      });
+      };
+      // New single-use cards need a fingerprint / face scan first (the server insists).
+      let r = await act<{ cardId?: string; stepUp?: boolean; reasons?: string[] }>("createCard", payload);
+      if (r.stepUp) {
+        const ok = await stepUp(r.reasons ?? ["Creating a single-use card"]);
+        if (!ok) return;
+        r = await act("createCard", payload);
+        if (r.stepUp || !r.cardId) throw new Error("Verification didn't go through. Please try again.");
+      }
       toast("Single-use card ready. It burns after one payment.");
       onOpenChange(false);
-      onCreated?.(r.cardId);
+      onCreated?.(r.cardId!);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -100,6 +108,7 @@ export function BurnableCardDialog({
             </label>
           )}
           {err && <p className="text-sm text-rose-600">{err}</p>}
+          <p className="text-center text-xs text-slate-500">You&apos;ll confirm with your fingerprint or a quick face scan.</p>
           <Button variant="amber" size="lg" className="w-full" disabled={!valid} loading={busy} onClick={create}>
             <Flame className="h-4 w-4" /> Create card{valid ? ` · ${centsToZar(cents!)} cap` : ""}
           </Button>

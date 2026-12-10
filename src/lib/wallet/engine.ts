@@ -110,8 +110,12 @@ export function createCard(
     limitCents: limit,
     lockedDomain: input.lockedDomain,
   });
-  // Keep at most 3 burned cards around for history so storage stays small.
-  const burned = state.cards.filter((c) => c.status === "BURNED").slice(-3);
+  // Keep a few burned cards around for history so (cookie) storage stays small:
+  // up to 4 not yet archived, and the 4 most recently archived.
+  const burned = [
+    ...state.cards.filter((c) => c.status === "BURNED" && !c.archivedAt).slice(-4),
+    ...state.cards.filter((c) => c.status === "BURNED" && c.archivedAt).slice(-4),
+  ];
   return { state: { ...state, cards: [...live, ...burned, card] }, card };
 }
 
@@ -417,4 +421,17 @@ export const isRequestUsed = (state: WalletState, id: string) => (state.wallet.u
 export function markRequestUsed(state: WalletState, id: string): WalletState {
   const used = [...(state.wallet.usedRequestIds ?? []), id].slice(-20);
   return { ...state, wallet: { ...state.wallet, usedRequestIds: used } };
+}
+
+// ---------- archiving ----------
+
+/** Hide a burned card from the card list (it stays in history). Only burned cards can be archived. */
+export function setArchived(state: WalletState, id: string, archived: boolean): WalletState {
+  const card = state.cards.find((c) => c.id === id);
+  if (!card) throw new WalletError("Card not found.");
+  if (card.status !== "BURNED") throw new WalletError("Only burned cards can be archived. Freeze a card instead.");
+  return {
+    ...state,
+    cards: state.cards.map((c) => (c.id === id ? { ...c, archivedAt: archived ? Date.now() : undefined } : c)),
+  };
 }

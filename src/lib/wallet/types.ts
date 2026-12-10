@@ -28,6 +28,8 @@ export type VirtualCard = {
   /** Optional: single-use card created for a specific store. */
   lockedDomain?: string;
   burnedAt?: number;
+  /** Burned cards can be archived: hidden from the card list, kept for history. */
+  archivedAt?: number;
   createdAt: number;
 };
 

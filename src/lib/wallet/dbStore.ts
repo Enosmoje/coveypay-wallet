@@ -39,6 +39,7 @@ type CardRow = {
   spent_month_key: string;
   locked_domain: string | null;
   burned_at: string | null;
+  archived_at: string | null;
   created_at: string;
 };
 
@@ -83,6 +84,7 @@ function toCard(r: CardRow): VirtualCard {
     spentMonthKey: r.spent_month_key,
     lockedDomain: r.locked_domain ?? undefined,
     burnedAt: r.burned_at ? ms(r.burned_at) : undefined,
+    archivedAt: r.archived_at ? ms(r.archived_at) : undefined,
     createdAt: ms(r.created_at),
   };
 }
@@ -126,6 +128,7 @@ const cardJson = (c: VirtualCard) => ({
   spent_month_key: c.spentMonthKey,
   locked_domain: c.lockedDomain ?? null,
   burned_at: iso(c.burnedAt),
+  archived_at: iso(c.archivedAt),
   created_at: iso(c.createdAt),
 });
 
@@ -163,9 +166,10 @@ export async function dbLoad(account: Account): Promise<WalletState> {
   if (cards.error || ledger.error) throw new Error("Couldn't load wallet details.");
 
   const all = (cards.data ?? []).map(toCard);
-  // Show every live card plus the 3 most recently burned ones.
+  // Every live card, burned cards not yet archived, and the 10 most recently archived.
   const live = all.filter((c) => c.status !== "BURNED");
-  const burned = all.filter((c) => c.status === "BURNED").slice(-3);
+  const burned = all.filter((c) => c.status === "BURNED" && !c.archivedAt);
+  const archived = all.filter((c) => c.status === "BURNED" && c.archivedAt).slice(-10);
 
   return {
     wallet: {
@@ -179,7 +183,7 @@ export async function dbLoad(account: Account): Promise<WalletState> {
       version: w.version,
       createdAt: ms(w.created_at),
     },
-    cards: [...live, ...burned],
+    cards: [...live, ...burned, ...archived],
     ledger: (ledger.data ?? []).map(toEntry),
   };
 }

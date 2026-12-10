@@ -6,6 +6,7 @@ import {
   isRequestUsed,
   markRequestUsed,
   purchase,
+  setArchived,
   updateCard,
   updateSettings,
   WalletError,
@@ -14,7 +15,7 @@ import {
 import { loadState, resetState, saveState, toPublic } from "@/lib/wallet/store";
 import { getUsdZar } from "@/lib/fx";
 import { stepUpStatus } from "@/lib/security/stepUp";
-import { getOrCreateUser, isUnlocked } from "@/lib/security/session";
+import { getOrCreateUser, isUnlocked, SENSITIVE_WINDOW_MS } from "@/lib/security/session";
 import { currentAccount, supabaseConfigured } from "@/lib/supabase/server";
 import { randomId, shortCode, sign, verify } from "@/lib/security/signed";
 import { scanStore } from "@/lib/scam/scan";
@@ -76,7 +77,8 @@ export async function GET() {
  * POST /api/wallet { action, ... }
  *   topup         { method, amountCents }
  *   createCard    { cardType, label?, limitCents, lockedDomain? }
- *   updateCard    { cardId, frozen?, internationalEnabled?, limitCents?, label? }
+ *   updateCard    { cardId, frozen?, internationalEnabled?, limitCents?, label? }  (unfreeze needs a scan just now)
+ *   archiveCard   { cardId, archived }            -> burned cards only
  *   settings      { confirmOnline }
  *   reveal        { cardId }                      -> needs a fresh fingerprint/face check
  *   purchase      { cardId, merchantName, merchantUrl?, currency, amountCents, confirmToken? }
@@ -102,8 +104,13 @@ export async function POST(req: NextRequest) {
       }
 
       case "createCard": {
+        const cardType = body.cardType === "SINGLE_USE" ? "SINGLE_USE" : "STANDARD";
+        if (cardType === "SINGLE_USE") {
+          const gate = await needsScan("Creating a single-use card");
+          if (gate) return gate;
+        }
         const r = createCard(state, {
-          cardType: body.cardType === "SINGLE_USE" ? "SINGLE_USE" : "STANDARD",
+          cardType,
           label: typeof body.label === "string" ? body.label : undefined,
           limitCents: Number(body.limitCents),
           lockedDomain: typeof body.lockedDomain === "string" ? body.lockedDomain.slice(0, 100) : undefined,
@@ -113,12 +120,23 @@ export async function POST(req: NextRequest) {
       }
 
       case "updateCard": {
+        const existing = state.cards.find((c) => c.id === body.cardId);
+        if (body.frozen === false && existing?.status === "FROZEN") {
+          const gate = await needsScan("Unfreezing a card");
+          if (gate) return gate;
+        }
         state = updateCard(state, String(body.cardId), {
           frozen: typeof body.frozen === "boolean" ? body.frozen : undefined,
           internationalEnabled: typeof body.internationalEnabled === "boolean" ? body.internationalEnabled : undefined,
           limitCents: body.limitCents !== undefined ? Number(body.limitCents) : undefined,
           label: typeof body.label === "string" ? body.label : undefined,
         });
+        await saveState(state);
+        return NextResponse.json({ ok: true, ...(await snapshot(state)) });
+      }
+
+      case "archiveCard": {
+        state = setArchived(state, String(body.cardId), body.archived !== false);
         await saveState(state);
         return NextResponse.json({ ok: true, ...(await snapshot(state)) });
       }
@@ -193,6 +211,13 @@ export async function POST(req: NextRequest) {
     console.error("[wallet]", e);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
   }
+}
+
+/** Sensitive actions need a fingerprint / face / eye check from the last 2 minutes. */
+async function needsScan(reason: string) {
+  const su = await stepUpStatus(SENSITIVE_WINDOW_MS);
+  if (su.fresh) return null;
+  return NextResponse.json({ stepUp: true, reasons: [reason] }, { status: 401 });
 }
 
 function toInput(t: ConfirmToken): PurchaseInput {

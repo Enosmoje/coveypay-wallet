@@ -38,6 +38,8 @@ const YEAR = 60 * 60 * 24 * 365;
 export const STEP_UP_WINDOW_MS = 15 * 60 * 1000;
 /** Signed-in accounts stay unlocked this long after a fingerprint / face / eye check. */
 export const APP_UNLOCK_MS = 30 * 60 * 1000;
+/** Sensitive card actions (unfreeze, new single-use card) need a scan this recent, i.e. "just now". */
+export const SENSITIVE_WINDOW_MS = 2 * 60 * 1000;
 
 const C = {
   user: "zw_user",
@@ -189,6 +191,6 @@ export async function isUnlocked(): Promise<boolean> {
   return t > 0 && Date.now() - t < APP_UNLOCK_MS;
 }
 
-export function isFresh(ts?: number) {
-  return typeof ts === "number" && Date.now() - ts < STEP_UP_WINDOW_MS;
+export function isFresh(ts?: number, windowMs = STEP_UP_WINDOW_MS) {
+  return typeof ts === "number" && Date.now() - ts < windowMs;
 }

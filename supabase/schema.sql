@@ -37,8 +37,10 @@ create table if not exists public.virtual_cards (
   spent_month_key        text not null,
   locked_domain          text,
   burned_at              timestamptz,
+  archived_at            timestamptz,            -- burned cards can be archived (hidden from the card list)
   created_at             timestamptz not null default now(),
-  constraint burned_has_time check (status <> 'BURNED' or burned_at is not null)
+  constraint burned_has_time check (status <> 'BURNED' or burned_at is not null),
+  constraint archive_only_burned check (archived_at is null or status = 'BURNED')
 );
 create index if not exists virtual_cards_wallet_idx on public.virtual_cards (wallet_id, created_at);
 
@@ -132,23 +134,29 @@ begin
     raise exception 'stale_wallet' using errcode = '40001';
   end if;
 
+  -- Live cards: insert or update everything.
   insert into virtual_cards as vc (id, wallet_id, label, card_type, network, pan_last4, simulated_pan, simulated_cvv,
     expiry, spend_limit_zar_cents, international_enabled, status, spent_month_cents, spent_month_key,
-    locked_domain, burned_at, created_at)
+    locked_domain, burned_at, archived_at, created_at)
   select c.id, p_wallet_id, c.label, c.card_type, c.network, c.pan_last4, c.simulated_pan, c.simulated_cvv,
     c.expiry, c.spend_limit_zar_cents, c.international_enabled, c.status, c.spent_month_cents, c.spent_month_key,
-    c.locked_domain, c.burned_at, c.created_at
+    c.locked_domain, c.burned_at, c.archived_at, c.created_at
   from jsonb_to_recordset(p_cards) as c(id uuid, label text, card_type text, network text, pan_last4 text,
     simulated_pan text, simulated_cvv text, expiry text, spend_limit_zar_cents bigint, international_enabled boolean,
     status text, spent_month_cents bigint, spent_month_key text, locked_domain text, burned_at timestamptz,
-    created_at timestamptz)
+    archived_at timestamptz, created_at timestamptz)
   on conflict (id) do update set
     label = excluded.label, spend_limit_zar_cents = excluded.spend_limit_zar_cents,
     international_enabled = excluded.international_enabled, status = excluded.status,
     spent_month_cents = excluded.spent_month_cents, spent_month_key = excluded.spent_month_key,
-    burned_at = excluded.burned_at
-  where vc.wallet_id = p_wallet_id
-    and vc.status <> 'BURNED';  -- a burned card can never come back to life
+    burned_at = excluded.burned_at, archived_at = excluded.archived_at
+  where vc.wallet_id = p_wallet_id and vc.status <> 'BURNED';  -- a burned card can never come back to life
+
+  -- Burned cards: the only thing that may still change is archiving.
+  update virtual_cards vc set archived_at = c.archived_at
+  from jsonb_to_recordset(p_cards) as c(id uuid, archived_at timestamptz)
+  where vc.id = c.id and vc.wallet_id = p_wallet_id and vc.status = 'BURNED'
+    and vc.archived_at is distinct from c.archived_at;
 
   insert into ledger_entries (id, wallet_id, card_id, type, merchant_name, merchant_url, category, method, channel,
     original_currency, original_amount_cents, fx_rate, fx_fee_zar_cents, zar_amount_cents, status, decline_reason,
