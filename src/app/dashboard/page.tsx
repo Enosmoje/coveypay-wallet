@@ -9,6 +9,7 @@ import { TopUpDialog } from "@/components/wallet/TopUpDialog";
 import { FxEstimator } from "@/components/wallet/FxEstimator";
 import { TransactionFeed } from "@/components/wallet/TransactionFeed";
 import { InstallCard } from "@/components/app/InstallCard";
+import { BudgetWarning } from "@/components/wallet/Budgets";
 import { centsToZar } from "@/lib/money";
 import { SARB_SDA_YEAR_CENTS } from "@/lib/wallet/rules";
 
@@ -86,6 +87,8 @@ export default function WalletHome() {
           );
         })}
       </div>
+
+      <BudgetWarning />
 
       <InstallCard compact />
 

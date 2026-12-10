@@ -102,6 +102,16 @@ export function ConfirmPurchaseView({
         </ul>
       )}
 
+      {c.budgetNotes && c.budgetNotes.length > 0 && (
+        <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          {c.budgetNotes.map((n) => (
+            <li key={n} className="flex gap-1.5">
+              <span aria-hidden>🎯</span> {n}
+            </li>
+          ))}
+        </ul>
+      )}
+
       {scan && <ScanReport result={scan} compact />}
 
       <p className="text-center text-xs text-slate-500">

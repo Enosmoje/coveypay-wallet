@@ -11,7 +11,13 @@ import { centsToZar } from "@/lib/money";
 import type { LedgerEntry } from "@/lib/wallet/types";
 
 type Req = { merchant: string; amountCents: number; expiresAt: number };
-type PayResp = { outcome: "approved" | "declined" | "step_up"; entry?: LedgerEntry; receipt?: string | null; reasons?: string[] };
+type PayResp = {
+  outcome: "approved" | "declined" | "step_up";
+  entry?: LedgerEntry;
+  receipt?: string | null;
+  reasons?: string[];
+  budgetAlerts?: { category: string; threshold: 80 | 100 }[];
+};
 
 export function PayInStore() {
   const params = useSearchParams();
@@ -81,6 +87,10 @@ export function PayInStore() {
         if (r.outcome === "approved") {
           navigator.vibrate?.([30, 50, 30]);
           toast(`Paid ${centsToZar(r.entry.zarAmountCents)} at ${r.entry.merchantName}`);
+          for (const a of r.budgetAlerts ?? []) {
+            const name = a.category === "ALL" ? "total spending" : a.category;
+            setTimeout(() => toast(a.threshold === 100 ? `${name} budget reached` : `80% of your ${name} budget used`, a.threshold === 100 ? "err" : "ok"), 1200);
+          }
         }
       } else setPhase("review");
     } catch (e) {

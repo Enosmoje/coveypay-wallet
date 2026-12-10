@@ -76,7 +76,13 @@ export function CheckoutDialog() {
     if (r.outcome === "approved" || r.outcome === "declined") {
       setConfirm(null);
       setResult({ outcome: r.outcome, entry: r.entry, scan: r.scan });
-      if (r.outcome === "approved") toast(`Paid ${centsToZar(r.entry.zarAmountCents)} to ${r.entry.merchantName}`);
+      if (r.outcome === "approved") {
+        toast(`Paid ${centsToZar(r.entry.zarAmountCents)} to ${r.entry.merchantName}`);
+        for (const a of r.budgetAlerts ?? []) {
+          const name = a.category === "ALL" ? "total spending" : a.category;
+          setTimeout(() => toast(a.threshold === 100 ? `${name} budget reached` : `80% of your ${name} budget used`, a.threshold === 100 ? "err" : "ok"), 1200);
+        }
+      }
     }
   }
 

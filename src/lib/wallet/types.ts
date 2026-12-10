@@ -70,7 +70,21 @@ export type SpendCounters = {
   yearKey: string;
   /** Foreign-currency spend this calendar year, tracked against the SARB allowance. */
   crossBorderYearCents: number;
+  /** Approved spend this month per category (for budgets). Key "ALL" is not stored: use monthCents. */
+  categoryMonth?: Record<string, number>;
+  /** Highest budget alert already sent this month per budget (80 or 100), so each fires once. */
+  budgetAlerts?: Record<string, number>;
 };
+
+/** A monthly spending budget for one category, or "ALL" for total spending. */
+export type Budget = {
+  category: string;
+  limitCents: number;
+  /** Strict: decline any payment that would go over. Otherwise just warn. */
+  strict: boolean;
+};
+
+export type BudgetAlert = { category: string; threshold: 80 | 100; spentCents: number; limitCents: number };
 
 export type Wallet = {
   id: string;
@@ -89,6 +103,7 @@ export type Wallet = {
 export type WalletSettings = {
   /** Ask "Approve this purchase?" before every online card payment (3-D Secure style). */
   confirmOnline: boolean;
+  budgets?: Budget[];
 };
 
 export type WalletState = {

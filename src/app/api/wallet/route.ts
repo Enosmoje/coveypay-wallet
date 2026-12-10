@@ -5,8 +5,13 @@ import {
   getSettings,
   isRequestUsed,
   markRequestUsed,
+  budgetLabel,
+  budgetNotes,
+  categorize,
   purchase,
+  removeBudget,
   REPLACE_REASONS,
+  setBudget,
   replaceCard,
   setArchived,
   updateCard,
@@ -26,7 +31,7 @@ import { markPosPaid, readPosRequest } from "@/lib/pos";
 import { quoteUsd } from "@/lib/wallet/rules";
 import { preparePush, type PushPayload } from "@/lib/push";
 import { centsToUsd, centsToZar } from "@/lib/money";
-import type { LedgerEntry, WalletState } from "@/lib/wallet/types";
+import type { BudgetAlert, LedgerEntry, WalletState } from "@/lib/wallet/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,6 +80,18 @@ async function notifyOutcome(state: WalletState, entry: LedgerEntry) {
       url: "/dashboard",
       tag: `pay-${entry.id}`,
       urgent: shield,
+    });
+  }
+}
+
+async function notifyBudgets(alerts: BudgetAlert[]) {
+  for (const a of alerts) {
+    const label = budgetLabel(a.category);
+    await notify({
+      title: a.threshold === 100 ? `${label[0].toUpperCase()}${label.slice(1)} budget reached` : `80% of your ${label} budget used`,
+      body: `${centsToZar(a.spentCents)} of ${centsToZar(a.limitCents)} this month.${a.threshold === 100 ? " Consider pausing spending here." : ` ${centsToZar(Math.max(0, a.limitCents - a.spentCents))} left.`}`,
+      url: "/dashboard/spending",
+      tag: `budget-${a.category}-${a.threshold}`,
     });
   }
 }
@@ -202,6 +219,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, cardId: r.card.id, oldLast4: r.old.panLast4, newLast4: r.card.panLast4, reason, ...(await snapshot(r.state)) });
       }
 
+      case "setBudget": {
+        state = setBudget(state, { category: String(body.category), limitCents: Number(body.limitCents), strict: !!body.strict });
+        await saveState(state);
+        return NextResponse.json({ ok: true, ...(await snapshot(state)) });
+      }
+
+      case "removeBudget": {
+        state = removeBudget(state, String(body.category));
+        await saveState(state);
+        return NextResponse.json({ ok: true, ...(await snapshot(state)) });
+      }
+
       case "archiveCard": {
         state = setArchived(state, String(body.cardId), body.archived !== false);
         await saveState(state);
@@ -267,7 +296,14 @@ export async function POST(req: NextRequest) {
         }
         await saveState(next);
         await notifyOutcome(next, out.entry);
-        return NextResponse.json({ outcome: out.kind, entry: out.entry, receipt, ...(await snapshot(next)) });
+        if (out.kind === "approved") await notifyBudgets(out.alerts);
+        return NextResponse.json({
+          outcome: out.kind,
+          entry: out.entry,
+          receipt,
+          budgetAlerts: out.kind === "approved" ? out.alerts : [],
+          ...(await snapshot(next)),
+        });
       }
 
       case "peekConfirm": {
@@ -342,6 +378,7 @@ function confirmDetails(state: WalletState, t: ConfirmToken, token: string) {
     rate: t.currency === "USD" ? (t.rateMicro / 1_000_000).toFixed(4) : null,
     card: { label: card?.label ?? "Card", panLast4: card?.panLast4 ?? "••••", cardType: card?.cardType ?? "STANDARD" },
     stepUpReasons: reasons,
+    budgetNotes: budgetNotes(state, categorize(t.merchantName), q.totalZarCents),
   };
 }
 
@@ -442,6 +479,7 @@ async function onlinePurchase(state: WalletState, body: Record<string, unknown>)
         rate: input.currency === "USD" ? (rateMicro / 1_000_000).toFixed(4) : null,
         card: { label: card.label, panLast4: card.panLast4, cardType: card.cardType },
         stepUpReasons: out.kind === "step_up" ? out.reasons : [],
+        budgetNotes: budgetNotes(state, categorize(input.merchantName), q.totalZarCents),
       },
     });
   }
@@ -453,5 +491,6 @@ async function onlinePurchase(state: WalletState, body: Record<string, unknown>)
   const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
   await saveState(next);
   await notifyOutcome(next, out.entry);
-  return NextResponse.json({ outcome: "approved", entry: out.entry, scan, ...(await snapshot(next)) });
+  await notifyBudgets(out.alerts);
+  return NextResponse.json({ outcome: "approved", entry: out.entry, scan, budgetAlerts: out.alerts, ...(await snapshot(next)) });
 }

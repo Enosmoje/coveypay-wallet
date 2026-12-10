@@ -1,6 +1,8 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
 import type {
+  Budget,
+  BudgetAlert,
   Channel,
   CardNetwork,
   CardType,
@@ -200,7 +202,7 @@ export type PurchaseContext = {
 };
 
 export type PurchaseOutcome =
-  | { kind: "approved"; state: WalletState; entry: LedgerEntry }
+  | { kind: "approved"; state: WalletState; entry: LedgerEntry; alerts: BudgetAlert[] }
   | { kind: "declined"; state: WalletState; entry: LedgerEntry }
   | { kind: "step_up"; reasons: string[]; totalZarCents: number };
 
@@ -230,13 +232,50 @@ function rollCounters(state: WalletState): WalletState {
   const c = { ...state.wallet.counters };
   const d = dayKey(), m = monthKey(), y = yearKey();
   if (c.dayKey !== d) Object.assign(c, { dayKey: d, dayCents: 0 });
-  if (c.monthKey !== m) Object.assign(c, { monthKey: m, monthCents: 0 });
+  if (c.monthKey !== m) Object.assign(c, { monthKey: m, monthCents: 0, categoryMonth: {}, budgetAlerts: {} });
+  // Wallets from before budgets existed: rebuild this month's category totals from the ledger.
+  if (!c.categoryMonth) c.categoryMonth = categoryTotalsFromLedger(state.ledger, m);
   if (c.yearKey !== y) Object.assign(c, { yearKey: y, crossBorderYearCents: 0 });
   const cards = state.cards.map((card) =>
     card.spentMonthKey === m ? card : { ...card, spentMonthKey: m, spentMonthCents: 0 },
   );
   return { ...state, wallet: { ...state.wallet, counters: c }, cards };
 }
+
+function categoryTotalsFromLedger(ledger: LedgerEntry[], month: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const e of ledger) {
+    if (e.type === "PURCHASE" && e.status === "COMPLETED" && monthKey(e.createdAt) === month) {
+      out[e.category] = (out[e.category] ?? 0) + e.zarAmountCents;
+    }
+  }
+  return out;
+}
+
+/** This month's spend that counts toward a budget. */
+export function budgetSpent(state: WalletState, category: string): number {
+  const c = rollCounters(state).wallet.counters;
+  return category === BUDGET_ALL ? c.monthCents : (c.categoryMonth?.[category] ?? 0);
+}
+
+export const BUDGET_ALL = "ALL";
+export const BUDGET_CATEGORIES = [
+  "Groceries & food",
+  "Shopping",
+  "Entertainment",
+  "Travel",
+  "Software",
+  "Airtime & data",
+  "In-store",
+  "Online purchase",
+] as const;
+
+/** Budgets this payment touches: its category's budget and the overall one. */
+function budgetsFor(state: WalletState, category: string): Budget[] {
+  return (state.wallet.settings?.budgets ?? []).filter((b) => b.category === category || b.category === BUDGET_ALL);
+}
+
+export const budgetLabel = (category: string) => (category === BUDGET_ALL ? "total spending" : category);
 
 export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: PurchaseContext): PurchaseOutcome {
   const state = rollCounters(stateIn);
@@ -304,6 +343,12 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
   if (q.totalZarCents > state.wallet.balanceZarCents) {
     return decline(`Insufficient balance (${centsToZar(state.wallet.balanceZarCents)} available)`);
   }
+  for (const b of budgetsFor(state, base.category)) {
+    const spent = b.category === BUDGET_ALL ? state.wallet.counters.monthCents : (state.wallet.counters.categoryMonth?.[b.category] ?? 0);
+    if (b.strict && spent + q.totalZarCents > b.limitCents) {
+      return decline(`Over your monthly ${budgetLabel(b.category)} budget (${centsToZar(Math.max(0, b.limitCents - spent))} left)`);
+    }
+  }
 
   // Strong customer authentication for risky payments. Not a decline: ask, then retry.
   const reasons = stepUpReasons(input.currency, q.totalZarCents, verdict);
@@ -312,9 +357,25 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
   const burn = card.cardType === "SINGLE_USE";
   const entry: LedgerEntry = { ...base, status: "COMPLETED", declineReason: null, cardBurned: burn || undefined };
   const c = state.wallet.counters;
+
+  // Budgets: new month-to-date totals and any 80% / 100% lines crossed (each fires once a month).
+  const categoryMonth = { ...(c.categoryMonth ?? {}), [base.category]: (c.categoryMonth?.[base.category] ?? 0) + q.totalZarCents };
+  const budgetAlerts = { ...(c.budgetAlerts ?? {}) };
+  const alerts: BudgetAlert[] = [];
+  for (const b of budgetsFor(state, base.category)) {
+    const spent = b.category === BUDGET_ALL ? c.monthCents + q.totalZarCents : categoryMonth[base.category];
+    const pct = (spent / b.limitCents) * 100;
+    const threshold: 80 | 100 | null = pct >= 100 ? 100 : pct >= 80 ? 80 : null;
+    if (threshold && (budgetAlerts[b.category] ?? 0) < threshold) {
+      budgetAlerts[b.category] = threshold;
+      alerts.push({ category: b.category, threshold, spentCents: spent, limitCents: b.limitCents });
+    }
+  }
+
   return {
     kind: "approved",
     entry,
+    alerts,
     state: {
       wallet: {
         ...state.wallet,
@@ -324,6 +385,8 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
           dayCents: c.dayCents + q.totalZarCents,
           monthCents: c.monthCents + q.totalZarCents,
           crossBorderYearCents: c.crossBorderYearCents + (isUsd ? q.totalZarCents : 0),
+          categoryMonth,
+          budgetAlerts,
         },
       },
       cards: state.cards.map((x) =>
@@ -398,6 +461,8 @@ export function seedState(ownerName: string): WalletState {
         monthCents: spent,
         yearKey: yearKey(),
         crossBorderYearCents: usd.totalZarCents,
+        categoryMonth: categoryTotalsFromLedger(purchases, monthKey()),
+        budgetAlerts: {},
       },
       createdAt: now - 4 * day,
     },
@@ -409,7 +474,7 @@ export function seedState(ownerName: string): WalletState {
 // ---------- settings & one-time request IDs ----------
 
 export function getSettings(state: WalletState) {
-  return { confirmOnline: state.wallet.settings?.confirmOnline ?? true };
+  return { confirmOnline: state.wallet.settings?.confirmOnline ?? true, budgets: state.wallet.settings?.budgets ?? [] };
 }
 
 export function updateSettings(state: WalletState, patch: { confirmOnline?: boolean }): WalletState {
@@ -488,4 +553,48 @@ export function replaceCard(state: WalletState, id: string): { state: WalletStat
     card: replacement,
     old: retired,
   };
+}
+
+// ---------- budgets ----------
+
+const MAX_BUDGETS = 10;
+
+export function setBudget(state: WalletState, input: { category: string; limitCents: number; strict: boolean }): WalletState {
+  const category = String(input.category);
+  if (category !== BUDGET_ALL && !(BUDGET_CATEGORIES as readonly string[]).includes(category)) throw new WalletError("Pick a category.");
+  const limit = Math.trunc(Number(input.limitCents));
+  if (!Number.isSafeInteger(limit) || limit < 50_00 || limit > 2_000_000_00) {
+    throw new WalletError("Budgets must be between R 50.00 and R 2,000,000.00.");
+  }
+  const settings = getSettings(state);
+  const others = settings.budgets.filter((b) => b.category !== category);
+  if (others.length >= MAX_BUDGETS) throw new WalletError(`You can have up to ${MAX_BUDGETS} budgets.`);
+  const budgets = [...others, { category, limitCents: limit, strict: !!input.strict }];
+  // Re-arm alerts for this budget if it was raised above the current spend.
+  const counters = { ...state.wallet.counters, budgetAlerts: { ...(state.wallet.counters.budgetAlerts ?? {}) } };
+  const spent = budgetSpent(state, category);
+  const pct = (spent / limit) * 100;
+  counters.budgetAlerts![category] = pct >= 100 ? 100 : pct >= 80 ? 80 : 0;
+  return { ...state, wallet: { ...state.wallet, settings: { ...settings, budgets }, counters } };
+}
+
+export function removeBudget(state: WalletState, category: string): WalletState {
+  const settings = getSettings(state);
+  return { ...state, wallet: { ...state.wallet, settings: { ...settings, budgets: settings.budgets.filter((b) => b.category !== category) } } };
+}
+
+/** Would this payment cross a budget line? Plain-language notes for the approval screen. */
+export function budgetNotes(state: WalletState, category: string, addCents: number): string[] {
+  const notes: string[] = [];
+  for (const b of budgetsFor(state, category)) {
+    const before = budgetSpent(state, b.category);
+    const after = before + addCents;
+    const label = budgetLabel(b.category);
+    if (after > b.limitCents) {
+      notes.push(`This takes you over your ${label} budget (${centsToZar(after)} of ${centsToZar(b.limitCents)})${b.strict ? " and will be declined" : ""}.`);
+    } else if (after >= b.limitCents * 0.8) {
+      notes.push(`This uses ${Math.round((after / b.limitCents) * 100)}% of your ${label} budget (${centsToZar(b.limitCents - after)} left).`);
+    }
+  }
+  return notes;
 }

@@ -8,6 +8,7 @@ import { centsToZar } from "@/lib/money";
 import { computeInsights, PERIOD_LABEL, type Period, type Slice } from "@/lib/wallet/insights";
 import type { LedgerEntry } from "@/lib/wallet/types";
 import { cn } from "@/lib/cn";
+import { BudgetsCard } from "@/components/wallet/Budgets";
 
 // Validated pair from the fabric palette (dataviz validator: all checks pass on white).
 const BLUE = "#4a63b0";
@@ -65,6 +66,8 @@ export default function SpendingPage() {
         <Tile label="Money added" value={centsToZar(ins.addedCents)} sub={usedOfAdded !== null ? `You spent ${usedOfAdded.toFixed(0)}% of it` : "No top-ups in this period"} />
         <Tile label="FX fees paid" value={centsToZar(ins.fxFeesCents)} sub={`${ins.usdPurchaseCount} US-dollar payment${ins.usdPurchaseCount === 1 ? "" : "s"}`} />
       </div>
+
+      <BudgetsCard />
 
       {ins.purchaseCount === 0 ? (
         <Card className="p-8 text-center text-sm text-slate-500">No card payments in this period yet. Try a test purchase or pay in store.</Card>
