@@ -9,13 +9,13 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* navy / royal blue threads */
-  --color-navy-950: #161e38;
-  --color-navy-900: #1d2747;
-  --color-navy-800: #26335c;
-  --color-navy-700: #324274;
-  --color-navy-600: #43558f;
-  --color-navy-500: #5a6ca6;
+  /* navy / royal blue threads (lightened a step for a softer look) */
+  --color-navy-950: #24305a;
+  --color-navy-900: #2b3966;
+  --color-navy-800: #344574;
+  --color-navy-700: #3f5186;
+  --color-navy-600: #5064a0;
+  --color-navy-500: #6879b3;
 
   /* turquoise threads, muted */
   --color-lagoon-700: #2b6f7c;

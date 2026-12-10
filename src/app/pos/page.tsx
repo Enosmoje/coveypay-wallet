@@ -40,7 +40,7 @@ export default function PosPage() {
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       const payUrl = `${window.location.origin}/dashboard/pay?r=${encodeURIComponent(j.token)}`;
-      const qr = await QRCode.toDataURL(payUrl, { margin: 1, width: 560, errorCorrectionLevel: "M", color: { dark: "#1d2747", light: "#ffffff" } });
+      const qr = await QRCode.toDataURL(payUrl, { margin: 1, width: 560, errorCorrectionLevel: "M", color: { dark: "#2b3966", light: "#ffffff" } });
       setSale({ token: j.token, expiresAt: j.expiresAt, merchant: j.merchant, amountCents: j.amountCents, qr });
       setStatus("waiting");
       setReceipt("");
