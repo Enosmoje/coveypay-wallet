@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import type { WalletSnapshot } from "@/lib/wallet/client";
+import { pushHeaders } from "@/lib/pushClient";
 import { StepUpDialog } from "./StepUpDialog";
 import { cn } from "@/lib/cn";
 
@@ -63,7 +64,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const act = useCallback(async <T,>(action: string, payload: Record<string, unknown> = {}) => {
     const res = await fetch("/api/wallet", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...pushHeaders() },
       body: JSON.stringify({ action, ...payload }),
     });
     const json = await res.json().catch(() => ({}));

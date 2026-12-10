@@ -61,6 +61,7 @@ type LedgerRow = {
   decline_reason: string | null;
   scam_verdict: LedgerEntry["scamVerdict"] | null;
   card_burned: boolean;
+  request_id: string | null;
   created_at: string;
 };
 
@@ -108,6 +109,7 @@ function toEntry(r: LedgerRow): LedgerEntry {
     declineReason: r.decline_reason,
     scamVerdict: r.scam_verdict ?? undefined,
     cardBurned: r.card_burned || undefined,
+    requestId: r.request_id ?? undefined,
     createdAt: ms(r.created_at),
   };
 }
@@ -150,6 +152,7 @@ const entryJson = (e: LedgerEntry) => ({
   decline_reason: e.declineReason,
   scam_verdict: e.scamVerdict ?? null,
   card_burned: !!e.cardBurned,
+  request_id: e.requestId ?? null,
   created_at: iso(e.createdAt),
 });
 

@@ -104,7 +104,11 @@ export function ConfirmPurchaseView({
 
       {scan && <ScanReport result={scan} compact />}
 
-      <p className="text-center text-xs text-slate-500">Didn&apos;t try to buy this? Tap Decline. Nothing will be charged.</p>
+      <p className="text-center text-xs text-slate-500">
+        Didn&apos;t try to buy this? Tap Decline. Nothing will be charged.
+        <br />
+        You can also approve from the notification on your phone.
+      </p>
 
       {error && <p className="text-center text-sm text-rose-600">{error}</p>}
 

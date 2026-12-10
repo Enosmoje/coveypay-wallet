@@ -71,6 +71,13 @@ Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishab
 
 In Supabase → Authentication → URL Configuration, set **Site URL** to your Vercel address and add `https://<your-site>/**` to **Redirect URLs** so email confirmation links come back to the app.
 
+## Install as an app + notifications
+
+- **Installable (PWA):** `src/app/manifest.ts`, icons in `public/icons`, service worker `public/sw.js` (offline page; never caches API/money data). Android/desktop Chrome get an **Install app** button; iPhone gets Share → Add to Home Screen instructions.
+- **Push notifications (Web Push, free):** turn on per device in **Security → Notifications**. Sent for approval requests (to your *other* devices), receipts, declines, Scam Shield blocks, top-ups and card security alerts (unfreeze, replace, details viewed, new fingerprint device). Accounts store devices in `push_subscriptions`; the demo uses a signed cookie.
+- **Approve from another device:** the "Approve R X at Y?" notification opens `/dashboard/approve`; the device you're shopping on updates by itself.
+- iPhone: notifications only work from the installed app (iOS 16.4+).
+
 ## Honest limits (read before showing a bank)
 
 - Card numbers are **simulated** (Luhn-valid test-style numbers); no real card network is involved.

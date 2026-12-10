@@ -187,6 +187,7 @@ export type PurchaseInput = {
   currency: Currency;
   amountCents: number;
   channel?: Channel;
+  requestId?: string;
 };
 
 export type PurchaseContext = {
@@ -262,6 +263,7 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
     merchantUrl: input.merchantUrl || null,
     category: channel === "IN_STORE" ? "In-store" : categorize(merchantName),
     channel,
+    requestId: input.requestId,
     originalCurrency: input.currency,
     originalAmountCents: amount,
     fxRate: isUsd ? microToRateString(ctx.rateMicro) : null,

@@ -93,6 +93,27 @@ export function CheckoutDialog() {
     }
   }
 
+  // While waiting, the user may approve from a notification on another device.
+  useEffect(() => {
+    if (!confirm || result) return;
+    const token = confirm.c.token;
+    const t = setInterval(async () => {
+      try {
+        const r = await act<{ status: string; entry?: LedgerEntry }>("confirmStatus", { confirmToken: token });
+        if ((r.status === "approved" || r.status === "declined") && r.entry) {
+          clearInterval(t);
+          setConfirm(null);
+          setResult({ outcome: r.status, entry: r.entry, scan: confirm.scan });
+          toast(r.status === "approved" ? "Approved on your other device" : "Declined on your other device", r.status === "approved" ? "ok" : "err");
+        }
+      } catch {
+        /* keep waiting */
+      }
+    }, 2500);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirm?.c.token, result]);
+
   async function approve() {
     if (!confirm) return;
     setErr(null);

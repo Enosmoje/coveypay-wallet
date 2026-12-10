@@ -8,6 +8,8 @@ import { IrisScanDemo } from "@/components/security/IrisScanDemo";
 import { cn } from "@/lib/cn";
 import { PaymentSettings } from "@/components/wallet/PaymentSettings";
 import { AccountCard } from "@/components/wallet/AccountCard";
+import { InstallCard } from "@/components/app/InstallCard";
+import { NotificationSettings } from "@/components/app/NotificationSettings";
 
 type Factor = { lastAt: number | null; fresh: boolean };
 type Status = {
@@ -116,7 +118,11 @@ export function SecurityCenter() {
         )}
       </section>
 
+      <NotificationSettings />
+
       <PaymentSettings />
+
+      <InstallCard />
 
       <AccountCard />
 

@@ -8,6 +8,7 @@ import { useWallet } from "@/components/wallet/WalletProvider";
 import { TopUpDialog } from "@/components/wallet/TopUpDialog";
 import { FxEstimator } from "@/components/wallet/FxEstimator";
 import { TransactionFeed } from "@/components/wallet/TransactionFeed";
+import { InstallCard } from "@/components/app/InstallCard";
 import { centsToZar } from "@/lib/money";
 import { SARB_SDA_YEAR_CENTS } from "@/lib/wallet/rules";
 
@@ -85,6 +86,8 @@ export default function WalletHome() {
           );
         })}
       </div>
+
+      <InstallCard compact />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
         <FxEstimator fx={fx} />

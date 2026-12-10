@@ -64,6 +64,7 @@ create table if not exists public.ledger_entries (
   decline_reason         text,
   scam_verdict           text check (scam_verdict in ('SAFE', 'CAUTION', 'DANGER')),
   card_burned            boolean not null default false,
+  request_id             text,                    -- approval request answered by this row (cross-device approvals)
   created_at             timestamptz not null default now(),
   constraint usd_has_rate check (original_currency = 'ZAR' or fx_rate is not null)
 );
@@ -105,6 +106,17 @@ create table if not exists public.passkey_credentials (
   created_at    timestamptz not null default now(),
   last_used_at  timestamptz
 );
+
+-- Devices that receive push notifications (Web Push subscriptions).
+create table if not exists public.push_subscriptions (
+  endpoint    text primary key,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  p256dh      text not null,
+  auth        text not null,
+  label       text not null default 'This device',
+  created_at  timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
 
 -- ---------------------------------------------------------------- atomic save
 -- Saves balance, cards and new ledger rows in ONE transaction, and only if
@@ -160,14 +172,14 @@ begin
 
   insert into ledger_entries (id, wallet_id, card_id, type, merchant_name, merchant_url, category, method, channel,
     original_currency, original_amount_cents, fx_rate, fx_fee_zar_cents, zar_amount_cents, status, decline_reason,
-    scam_verdict, card_burned, created_at)
+    scam_verdict, card_burned, request_id, created_at)
   select l.id, p_wallet_id, l.card_id, l.type, l.merchant_name, l.merchant_url, l.category, l.method, l.channel,
     l.original_currency, l.original_amount_cents, l.fx_rate, l.fx_fee_zar_cents, l.zar_amount_cents, l.status,
-    l.decline_reason, l.scam_verdict, coalesce(l.card_burned, false), l.created_at
+    l.decline_reason, l.scam_verdict, coalesce(l.card_burned, false), l.request_id, l.created_at
   from jsonb_to_recordset(p_ledger) as l(id uuid, card_id uuid, type text, merchant_name text, merchant_url text,
     category text, method text, channel text, original_currency text, original_amount_cents bigint, fx_rate numeric,
     fx_fee_zar_cents bigint, zar_amount_cents bigint, status text, decline_reason text, scam_verdict text,
-    card_burned boolean, created_at timestamptz)
+    card_burned boolean, request_id text, created_at timestamptz)
   on conflict (id) do nothing;
 
   return v;
@@ -180,8 +192,10 @@ alter table public.virtual_cards       enable row level security;
 alter table public.ledger_entries      enable row level security;
 alter table public.scam_scans          enable row level security;
 alter table public.passkey_credentials enable row level security;
+alter table public.push_subscriptions  enable row level security;
 
-revoke all on public.wallets, public.virtual_cards, public.ledger_entries, public.scam_scans, public.passkey_credentials
+revoke all on public.wallets, public.virtual_cards, public.ledger_entries, public.scam_scans, public.passkey_credentials,
+  public.push_subscriptions
   from anon, authenticated;
 revoke execute on function public.save_wallet_state(uuid, int, bigint, jsonb, jsonb, text[], jsonb, jsonb)
   from public, anon, authenticated;

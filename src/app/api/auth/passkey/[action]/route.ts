@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { preparePush } from "@/lib/push";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -95,6 +96,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ action: st
         });
         await savePasskeys(list);
         await markVerified("passkeyAt");
+        try {
+          after(
+            await preparePush({
+              title: "New fingerprint / Face ID device added",
+              body: `${String(body.label || "A device")} can now unlock your CoveyPay wallet. Wasn't you? Remove it in Security.`,
+              url: "/dashboard/security",
+              tag: "sec-passkey",
+              urgent: true,
+            }),
+          );
+        } catch {}
         return NextResponse.json({ verified: true, count: list.length });
       }
 

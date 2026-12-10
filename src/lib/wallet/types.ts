@@ -56,6 +56,8 @@ export type LedgerEntry = {
   scamVerdict?: Verdict;
   /** Where the card was used. Missing on older entries = ONLINE. */
   channel?: Channel;
+  /** The approval request this payment answered (cross-device approvals). */
+  requestId?: string;
   cardBurned?: boolean;
   createdAt: number;
 };

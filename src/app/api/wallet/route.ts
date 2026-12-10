@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   createCard,
   deposit,
@@ -24,7 +24,9 @@ import { scanStore } from "@/lib/scam/scan";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
 import { markPosPaid, readPosRequest } from "@/lib/pos";
 import { quoteUsd } from "@/lib/wallet/rules";
-import type { WalletState } from "@/lib/wallet/types";
+import { preparePush, type PushPayload } from "@/lib/push";
+import { centsToUsd, centsToZar } from "@/lib/money";
+import type { LedgerEntry, WalletState } from "@/lib/wallet/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +37,7 @@ const CONFIRM_TTL_SEC = 120;
 
 type ConfirmToken = {
   jti: string;
+  iat: number;
   uid: string;
   cardId: string;
   merchantName: string;
@@ -43,6 +46,38 @@ type ConfirmToken = {
   amountCents: number;
   rateMicro: number;
 };
+
+/** Queue a push notification to be sent after the response (never slows a payment down). */
+async function notify(payload: PushPayload, opts?: { skipThisDevice?: boolean }) {
+  try {
+    after(await preparePush(payload, opts));
+  } catch (e) {
+    console.warn("[push]", (e as Error).message);
+  }
+}
+
+const last4 = (state: WalletState, cardId: string | null) => state.cards.find((c) => c.id === cardId)?.panLast4 ?? "••••";
+
+async function notifyOutcome(state: WalletState, entry: LedgerEntry) {
+  const where = entry.channel === "IN_STORE" ? " (in store)" : "";
+  if (entry.status === "COMPLETED") {
+    await notify({
+      title: `Paid ${centsToZar(entry.zarAmountCents)} at ${entry.merchantName}${where}`,
+      body: `${entry.originalCurrency === "USD" ? `${centsToUsd(entry.originalAmountCents)} · ` : ""}Card ••${last4(state, entry.cardId)} · Balance ${centsToZar(state.wallet.balanceZarCents)}${entry.cardBurned ? " · Single-use card burned" : ""}`,
+      url: "/dashboard",
+      tag: `pay-${entry.id}`,
+    });
+  } else if (entry.declineReason !== "You declined this payment") {
+    const shield = /scam shield/i.test(entry.declineReason ?? "");
+    await notify({
+      title: shield ? `Scam Shield blocked a payment at ${entry.merchantName}` : `Payment declined at ${entry.merchantName}`,
+      body: `${centsToZar(entry.zarAmountCents)} · ${entry.declineReason}`,
+      url: "/dashboard",
+      tag: `pay-${entry.id}`,
+      urgent: shield,
+    });
+  }
+}
 
 async function snapshot(state: WalletState) {
   const [fx, security, account] = await Promise.all([getUsdZar(), stepUpStatus(), currentAccount()]);
@@ -103,6 +138,12 @@ export async function POST(req: NextRequest) {
       case "topup": {
         state = deposit(state, body.method, Number(body.amountCents));
         await saveState(state);
+        await notify({
+          title: `${centsToZar(state.ledger[0].zarAmountCents)} added to your wallet`,
+          body: `${state.ledger[0].merchantName} · Balance ${centsToZar(state.wallet.balanceZarCents)}`,
+          url: "/dashboard",
+          tag: `topup-${state.ledger[0].id}`,
+        });
         return NextResponse.json({ ok: true, ...(await snapshot(state)) });
       }
 
@@ -128,6 +169,7 @@ export async function POST(req: NextRequest) {
           const gate = await needsScan("Unfreezing a card");
           if (gate) return gate;
         }
+        const unfreezing = body.frozen === false && existing?.status === "FROZEN";
         state = updateCard(state, String(body.cardId), {
           frozen: typeof body.frozen === "boolean" ? body.frozen : undefined,
           internationalEnabled: typeof body.internationalEnabled === "boolean" ? body.internationalEnabled : undefined,
@@ -135,6 +177,11 @@ export async function POST(req: NextRequest) {
           label: typeof body.label === "string" ? body.label : undefined,
         });
         await saveState(state);
+        if (unfreezing) {
+          await notify({ title: `Card ••${existing!.panLast4} was unfrozen`, body: "It can be used for payments again. Wasn't you? Freeze it now.", url: "/dashboard/cards", tag: `sec-${existing!.id}` });
+        } else if (body.frozen === true && existing) {
+          await notify({ title: `Card ••${existing.panLast4} frozen`, body: "No payments will go through until you unfreeze it.", url: "/dashboard/cards", tag: `sec-${existing.id}` });
+        }
         return NextResponse.json({ ok: true, ...(await snapshot(state)) });
       }
 
@@ -145,6 +192,13 @@ export async function POST(req: NextRequest) {
         const r = replaceCard(state, String(body.cardId));
         await saveState(r.state);
         console.info("[card] replaced", { reason, oldLast4: r.old.panLast4, newLast4: r.card.panLast4 });
+        await notify({
+          title: "Your card was replaced",
+          body: `New card ••${r.card.panLast4} is ready. The old card ••${r.old.panLast4} can never be charged again.`,
+          url: "/dashboard/cards",
+          tag: `sec-${r.card.id}`,
+          urgent: true,
+        });
         return NextResponse.json({ ok: true, cardId: r.card.id, oldLast4: r.old.panLast4, newLast4: r.card.panLast4, reason, ...(await snapshot(r.state)) });
       }
 
@@ -167,6 +221,10 @@ export async function POST(req: NextRequest) {
         if (!su.fresh) {
           return NextResponse.json({ stepUp: true, reasons: ["Showing full card details"] }, { status: 401 });
         }
+        await notify(
+          { title: "Your card details were viewed", body: `Full number and CVV of card ••${card.panLast4} were shown. Wasn't you? Freeze the card.`, url: "/dashboard/cards", tag: `view-${card.id}` },
+          { skipThisDevice: true },
+        );
         return NextResponse.json({ pan: card.simulatedPan, cvv: card.simulatedCvv, expiry: card.expiry, name: state.wallet.ownerName });
       }
 
@@ -208,7 +266,28 @@ export async function POST(req: NextRequest) {
           markPosPaid(pos.jti);
         }
         await saveState(next);
+        await notifyOutcome(next, out.entry);
         return NextResponse.json({ outcome: out.kind, entry: out.entry, receipt, ...(await snapshot(next)) });
+      }
+
+      case "peekConfirm": {
+        // The approval screen opened from a notification on another device.
+        const user = await getOrCreateUser();
+        const t = verify<ConfirmToken>(String(body.confirmToken ?? ""));
+        if (!t || t.uid !== user.id) return NextResponse.json({ status: "expired" });
+        const done = state.ledger.find((e) => e.requestId === t.jti);
+        if (done || isRequestUsed(state, t.jti)) return NextResponse.json({ status: done?.status === "COMPLETED" ? "approved" : "declined", entry: done ?? null });
+        return NextResponse.json({ status: "pending", confirm: confirmDetails(state, t, String(body.confirmToken)) });
+      }
+
+      case "confirmStatus": {
+        // Polled by the device that started the purchase while it waits for approval elsewhere.
+        const user = await getOrCreateUser();
+        const t = verify<ConfirmToken>(String(body.confirmToken ?? ""));
+        if (!t || t.uid !== user.id) return NextResponse.json({ status: "expired" });
+        const done = state.ledger.find((e) => e.requestId === t.jti);
+        if (!done) return NextResponse.json({ status: "pending" });
+        return NextResponse.json({ status: done.status === "COMPLETED" ? "approved" : "declined", entry: done, ...(await snapshot(state)) });
       }
 
       case "reset": {
@@ -241,6 +320,28 @@ function toInput(t: ConfirmToken): PurchaseInput {
     currency: t.currency,
     amountCents: t.amountCents,
     channel: "ONLINE",
+    requestId: t.jti,
+  };
+}
+
+function confirmDetails(state: WalletState, t: ConfirmToken, token: string) {
+  const card = state.cards.find((c) => c.id === t.cardId);
+  const q = t.currency === "USD" ? quoteUsd(t.amountCents, t.rateMicro) : { totalZarCents: t.amountCents, feeZarCents: 0 };
+  const reasons: string[] = [];
+  if (t.currency === "USD") reasons.push("International (USD) payment");
+  if (q.totalZarCents >= 2_000_00) reasons.push("Amount is R 2,000.00 or more");
+  return {
+    token,
+    expiresInSec: Math.max(0, Math.round((t.iat + CONFIRM_TTL_SEC * 1000 - Date.now()) / 1000)),
+    merchantName: t.merchantName.trim(),
+    merchantUrl: t.merchantUrl,
+    currency: t.currency,
+    amountCents: t.amountCents,
+    totalZarCents: q.totalZarCents,
+    feeZarCents: q.feeZarCents,
+    rate: t.currency === "USD" ? (t.rateMicro / 1_000_000).toFixed(4) : null,
+    card: { label: card?.label ?? "Card", panLast4: card?.panLast4 ?? "••••", cardType: card?.cardType ?? "STANDARD" },
+    stepUpReasons: reasons,
   };
 }
 
@@ -294,19 +395,43 @@ async function onlinePurchase(state: WalletState, body: Record<string, unknown>)
   if (out.kind === "declined") {
     const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
     await saveState(next);
+    await notifyOutcome(next, out.entry);
     return NextResponse.json({ outcome: "declined", entry: out.entry, scan, ...(await snapshot(next)) });
   }
 
   // Ask the cardholder first.
   if (!confirmed && getSettings(state).confirmOnline) {
-    const tokenPayload: ConfirmToken = { jti: randomId(12), uid: user.id, ...input, merchantUrl: input.merchantUrl ?? null, currency: input.currency, rateMicro } as ConfirmToken;
+    const tokenPayload = {
+      jti: randomId(12),
+      iat: Date.now(),
+      uid: user.id,
+      cardId: input.cardId,
+      merchantName: input.merchantName,
+      merchantUrl: input.merchantUrl ?? null,
+      currency: input.currency,
+      amountCents: input.amountCents,
+      rateMicro,
+    } satisfies ConfirmToken;
+    const token = sign(tokenPayload, CONFIRM_TTL_SEC);
     const card = state.cards.find((c) => c.id === input.cardId)!;
     const q = input.currency === "USD" ? quoteUsd(input.amountCents, rateMicro) : { totalZarCents: input.amountCents, feeZarCents: 0 };
+    // Send the approval request to the user's OTHER devices (this one shows it on screen).
+    await notify(
+      {
+        title: `Approve ${input.currency === "USD" ? centsToUsd(input.amountCents) : centsToZar(q.totalZarCents)} at ${input.merchantName.trim()}?`,
+        body: `Online payment with card ••${card.panLast4}. Tap to approve or decline. Expires in 2 minutes.`,
+        url: `/dashboard/approve?t=${encodeURIComponent(token)}`,
+        tag: `approve-${tokenPayload.jti}`,
+        urgent: true,
+        requireInteraction: true,
+      },
+      { skipThisDevice: true },
+    );
     return NextResponse.json({
       outcome: "confirm",
       scan,
       confirm: {
-        token: sign(tokenPayload, CONFIRM_TTL_SEC),
+        token,
         expiresInSec: CONFIRM_TTL_SEC,
         merchantName: input.merchantName.trim(),
         merchantUrl: input.merchantUrl,
@@ -327,5 +452,6 @@ async function onlinePurchase(state: WalletState, body: Record<string, unknown>)
 
   const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
   await saveState(next);
+  await notifyOutcome(next, out.entry);
   return NextResponse.json({ outcome: "approved", entry: out.entry, scan, ...(await snapshot(next)) });
 }
