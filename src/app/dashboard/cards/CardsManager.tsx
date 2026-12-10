@@ -141,9 +141,9 @@ export function CardsManager() {
       </div>
 
       {/* card rail */}
-      <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
+      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-[12%] pb-2 pt-1 sm:px-[calc(50%-160px)] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
         {visible.map((c) => (
-          <div key={c.id} className="w-[82%] shrink-0 snap-start sm:w-[340px] md:w-auto">
+          <div key={c.id} className="w-full max-w-[320px] shrink-0 snap-center sm:w-[320px] md:w-auto md:max-w-none">
             <VirtualCardView
               card={c}
               holder={data.wallet.ownerName}
@@ -173,8 +173,10 @@ export function CardsManager() {
                 ["Security code (CVV)", rev.cvv, rev.cvv, true],
               ].map(([k, raw, shown, mono]) => (
                 <div key={k as string} className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-3 py-2">
-                  <span className="w-24 shrink-0 text-xs leading-tight text-slate-500">{k}</span>
-                  <span className={`ml-auto min-w-0 truncate text-right text-sm font-semibold text-slate-900 ${mono ? "font-mono" : ""}`}>{shown}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs leading-tight text-slate-500">{k}</p>
+                    <p className={`mt-0.5 font-semibold text-slate-900 ${mono ? "whitespace-nowrap font-mono text-[clamp(12.5px,4vw,15px)] tracking-wide" : "break-words text-sm"}`}>{shown}</p>
+                  </div>
                   <button onClick={() => copy(raw as string, k as string)} className="rounded-lg p-1.5 text-slate-500 hover:bg-mist" aria-label={`Copy ${k}`}>
                     {copied === k ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                   </button>

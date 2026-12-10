@@ -30,7 +30,7 @@ export function VirtualCardView({
       aria-pressed={selected}
       data-card={`${card.label} ${card.panLast4}`}
       className={cn(
-        "relative block aspect-[1.586] w-full overflow-hidden rounded-2xl p-5 text-left text-white shadow-xl transition",
+        "@container relative block aspect-[1.586] w-full overflow-hidden rounded-2xl p-[6.5cqw] text-left text-white shadow-xl transition",
         single
           ? "bg-[linear-gradient(135deg,#7c2d12_0%,#b45309_45%,#f59e0b_100%)]"
           : "bg-[linear-gradient(135deg,#0f172a_0%,#1e293b_40%,#334155_70%,#0f172a_100%)]",
@@ -42,37 +42,37 @@ export function VirtualCardView({
       <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_30%,rgba(255,255,255,0.18)_45%,transparent_60%)]" />
       <span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
 
-      <div className="relative flex h-full flex-col justify-between">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-white/70">{single ? "Single-use" : "Virtual"}</p>
-            <p className="text-sm font-semibold">{card.label}</p>
+      <div className="relative flex h-full min-w-0 flex-col justify-between">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[3.6cqw] font-medium uppercase leading-tight tracking-wider text-white/70">{single ? "Single-use" : "Virtual"}</p>
+            <p className="truncate text-[4.6cqw] font-semibold leading-snug">{card.label}</p>
           </div>
-          <p className="text-lg font-bold italic tracking-tight">{card.network === "VISA" ? "VISA" : <MastercardMark />}</p>
+          <p className="shrink-0 text-[6cqw] font-bold italic leading-none tracking-tight">{card.network === "VISA" ? "VISA" : <MastercardMark />}</p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="h-8 w-11 rounded-md bg-gradient-to-br from-amber-200 to-amber-500 opacity-90 shadow-inner" />
+        <div className="flex items-center gap-[3cqw]">
+          <span className="h-[10cqw] w-[14cqw] rounded-[2cqw] bg-gradient-to-br from-amber-200 to-amber-500 opacity-90 shadow-inner" />
           {single && (
-            <span className="rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-semibold">
+            <span className="rounded-full bg-black/25 px-[2.5cqw] py-[0.6cqw] text-[3.6cqw] font-semibold">
               Cap {centsToZar(card.spendLimitZarCents)}
             </span>
           )}
         </div>
 
         <div>
-          <p className="font-mono text-lg tracking-widest tabular-nums sm:text-xl">
+          <p className="whitespace-nowrap font-mono text-[5.6cqw] leading-tight tracking-[0.08em] tabular-nums">
             <span aria-hidden={!revealed}>{pan}</span>
             {!revealed && <span className="sr-only">card ending {card.panLast4}</span>}
           </p>
-          <div className="mt-2 flex items-end justify-between text-xs">
-            <div>
-              <p className="text-[10px] uppercase text-white/60">Card holder</p>
-              <p className="font-medium uppercase tracking-wide">{holder}</p>
+          <div className="mt-[2.5cqw] flex items-end justify-between gap-[3cqw] text-[4cqw]">
+            <div className="min-w-0">
+              <p className="text-[3.2cqw] uppercase text-white/70">Card holder</p>
+              <p className="truncate font-medium uppercase tracking-wide">{holder}</p>
             </div>
-            <div className="text-right">
-              <p className="text-[10px] uppercase text-white/60">{revealed ? "Exp · CVV" : "Expires"}</p>
-              <p className="font-mono font-medium">
+            <div className="shrink-0 text-right">
+              <p className="text-[3.2cqw] uppercase text-white/70">{revealed ? "Exp · CVV" : "Expires"}</p>
+              <p className="whitespace-nowrap font-mono font-medium">
                 {card.expiry}
                 {revealed && ` · ${revealed.cvv}`}
               </p>
@@ -101,9 +101,9 @@ export function VirtualCardView({
 
 function MastercardMark() {
   return (
-    <span className="relative inline-flex h-6 w-10" aria-label="Mastercard">
-      <span className="absolute left-0 h-6 w-6 rounded-full bg-red-500/90" />
-      <span className="absolute right-0 h-6 w-6 rounded-full bg-amber-400/90 mix-blend-screen" />
+    <span className="relative inline-flex h-[7cqw] w-[11.5cqw]" aria-label="Mastercard">
+      <span className="absolute left-0 h-[7cqw] w-[7cqw] rounded-full bg-red-500/90" />
+      <span className="absolute right-0 h-[7cqw] w-[7cqw] rounded-full bg-amber-400/90 mix-blend-screen" />
     </span>
   );
 }
