@@ -38,7 +38,7 @@ export function SecurityCenter() {
   const level = status ? Object.values(status.factors).filter((f) => f.fresh).length : 0;
 
   return (
-    <div className="mx-auto max-w-md space-y-5 px-4 py-6">
+    <div className="mx-auto max-w-md space-y-5">
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-2xl font-semibold text-slate-900">
           <ShieldCheck className="h-6 w-6 text-emerald-600" /> Security Center

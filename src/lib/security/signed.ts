@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 /**
  * Tamper-proof tokens (HMAC-SHA256). Used for cookies and liveness challenges
@@ -42,3 +43,27 @@ export function verify<T>(token: string | undefined | null): T | null {
 }
 
 export const randomId = (bytes = 16) => b64u(randomBytes(bytes));
+
+/**
+ * Same as sign/verify but deflate-compressed, for bigger payloads (wallet
+ * state) that must still fit in a 4 KB cookie.
+ */
+export function signPacked<T>(payload: T): string {
+  const body = b64u(deflateRawSync(Buffer.from(JSON.stringify(payload)), { level: 9 }));
+  const mac = b64u(createHmac("sha256", secret()).update(body).digest());
+  return `${body}.${mac}`;
+}
+
+export function verifyPacked<T>(token: string | undefined | null): T | null {
+  if (!token) return null;
+  const [body, mac] = token.split(".");
+  if (!body || !mac) return null;
+  const expected = createHmac("sha256", secret()).update(body).digest();
+  const given = Buffer.from(mac, "base64url");
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  try {
+    return JSON.parse(inflateRawSync(Buffer.from(body, "base64url")).toString("utf8")) as T;
+  } catch {
+    return null;
+  }
+}

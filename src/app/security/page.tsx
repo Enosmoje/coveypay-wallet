@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { SecurityCenter } from "./SecurityCenter";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Security Center · CoveyPay" };
-
-export default function SecurityPage() {
-  return <SecurityCenter />;
+// Old link from the security-module preview.
+export default function OldSecurity() {
+  redirect("/dashboard/security");
 }

@@ -29,7 +29,7 @@ export const STEP_COPY: Record<LivenessStep, { title: string; hint: string }> = 
   SMILE: { title: "Smile", hint: "Give us a big smile" },
   OPEN_MOUTH: { title: "Open mouth", hint: "Open your mouth wide" },
   BLINK_TWICE: { title: "Blink twice", hint: "Blink both eyes two times" },
-  LOOK_LEFT: { title: "Look left", hint: "Follow the dot with your eyes, keep your head still" },
-  LOOK_RIGHT: { title: "Look right", hint: "Follow the dot with your eyes, keep your head still" },
-  LOOK_CENTER: { title: "Look centre", hint: "Look back at the dot in the middle" },
+  LOOK_LEFT: { title: "Eyes left", hint: "Move only your eyes to the dot. Keep your head still" },
+  LOOK_RIGHT: { title: "Eyes right", hint: "Move only your eyes to the dot. Keep your head still" },
+  LOOK_CENTER: { title: "Eyes centre", hint: "Bring your eyes back to the middle dot" },
 };

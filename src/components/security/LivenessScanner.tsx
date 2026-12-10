@@ -101,9 +101,15 @@ export function LivenessScanner({
       const issue = framingIssue(s);
       framesRef.current.total++;
       if (!issue) framesRef.current.face++;
-      setHint((h) => (h === issue ? h : issue));
 
       const tracker = trackerRef.current;
+      // Most people turn their head at first; coach them straight away.
+      const curStep = challengeRef.current?.steps[stepIdxRef.current];
+      const headMoved =
+        p === "challenge" && kind === "eye" && curStep?.startsWith("LOOK_") && Math.abs(tracker.rel(s).yaw) > 0.2;
+      const shown = issue ?? (headMoved ? "Keep your head still and move only your eyes" : null);
+      setHint((h) => (h === shown ? h : shown));
+
       if (showReadoutRef.current) {
         const r = tracker.rel(s);
         setReadout({ yaw: r.yaw, gaze: r.gaze, blink: s.blink });
@@ -213,7 +219,7 @@ export function LivenessScanner({
           <p className="text-sm text-slate-600">
             {kind === "face"
               ? "We'll ask you to do 3 random moves to prove you're a real person, not a photo or video."
-              : "Blink twice, then follow a dot with your eyes while keeping your head still."}
+              : "Blink twice, then follow a dot using only your eyes. Keep your head still, like reading a line of text."}
           </p>
         )}
         {phase === "calibrating" && (

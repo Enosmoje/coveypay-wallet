@@ -1,0 +1,121 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { CheckCircle2, XCircle } from "lucide-react";
+import type { WalletSnapshot } from "@/lib/wallet/client";
+import { StepUpDialog } from "./StepUpDialog";
+import { cn } from "@/lib/cn";
+
+type Toast = { id: number; tone: "ok" | "err"; text: string };
+
+type Ctx = {
+  data: WalletSnapshot | null;
+  loading: boolean;
+  refresh: () => Promise<void>;
+  /** POST /api/wallet; throws Error(message) on failure; updates state if a snapshot comes back. */
+  act: <T = Record<string, unknown>>(action: string, payload?: Record<string, unknown>) => Promise<T>;
+  /** Opens the fingerprint / face check. Resolves true when verified. */
+  stepUp: (reasons: string[]) => Promise<boolean>;
+  toast: (text: string, tone?: Toast["tone"]) => void;
+  checkoutOpen: boolean;
+  setCheckoutOpen: (v: boolean, preset?: CheckoutPreset) => void;
+  checkoutPreset: CheckoutPreset | null;
+};
+
+export type CheckoutPreset = { merchantName?: string; merchantUrl?: string; cardId?: string; currency?: "ZAR" | "USD"; amount?: string };
+
+const WalletCtx = createContext<Ctx | null>(null);
+
+export function useWallet() {
+  const c = useContext(WalletCtx);
+  if (!c) throw new Error("useWallet must be inside <WalletProvider>");
+  return c;
+}
+
+export function WalletProvider({ children }: { children: React.ReactNode }) {
+  const [data, setData] = useState<WalletSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [stepUpReq, setStepUpReq] = useState<string[] | null>(null);
+  const stepUpResolve = useRef<((ok: boolean) => void) | null>(null);
+  const [checkoutOpen, setOpen] = useState(false);
+  const [checkoutPreset, setPreset] = useState<CheckoutPreset | null>(null);
+
+  const refresh = useCallback(async () => {
+    const res = await fetch("/api/wallet", { cache: "no-store" });
+    if (res.ok) setData(await res.json());
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const act = useCallback(async <T,>(action: string, payload: Record<string, unknown> = {}) => {
+    const res = await fetch("/api/wallet", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, ...payload }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (json.wallet && json.cards) {
+      const { wallet, cards, ledger, fx, security } = json;
+      setData({ wallet, cards, ledger, fx, security });
+    }
+    if (!res.ok && !json.stepUp) throw new Error(json.error || "Request failed");
+    return json as T;
+  }, []);
+
+  const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t, { id, tone, text }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+  }, []);
+
+  const stepUp = useCallback((reasons: string[]) => {
+    setStepUpReq(reasons);
+    return new Promise<boolean>((resolve) => {
+      stepUpResolve.current = resolve;
+    });
+  }, []);
+
+  const finishStepUp = (ok: boolean) => {
+    setStepUpReq(null);
+    stepUpResolve.current?.(ok);
+    stepUpResolve.current = null;
+    if (ok) void refresh();
+  };
+
+  const setCheckoutOpen = (v: boolean, preset?: CheckoutPreset) => {
+    setPreset(v ? preset ?? null : null);
+    setOpen(v);
+  };
+
+  return (
+    <WalletCtx.Provider
+      value={{ data, loading, refresh, act, stepUp, toast, checkoutOpen, setCheckoutOpen, checkoutPreset }}
+    >
+      {children}
+      <StepUpDialog
+        reasons={stepUpReq}
+        hasPasskeys={data?.security.hasPasskeys ?? false}
+        onDone={finishStepUp}
+      />
+      <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            role="status"
+            className={cn(
+              "pointer-events-auto flex max-w-sm items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg",
+              t.tone === "ok" ? "bg-slate-900 text-white" : "bg-rose-600 text-white",
+            )}
+          >
+            {t.tone === "ok" ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <XCircle className="h-4 w-4" />}
+            {t.text}
+          </div>
+        ))}
+      </div>
+    </WalletCtx.Provider>
+  );
+}

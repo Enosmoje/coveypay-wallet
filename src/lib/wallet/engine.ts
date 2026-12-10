@@ -1,0 +1,392 @@
+import "server-only";
+import { randomInt, randomUUID } from "node:crypto";
+import type {
+  CardNetwork,
+  CardType,
+  Currency,
+  DepositMethod,
+  LedgerEntry,
+  VirtualCard,
+  Verdict,
+  WalletState,
+} from "./types";
+import {
+  MAX_ACTIVE_CARDS,
+  SARB_SDA_YEAR_CENTS,
+  SINGLE_USE_MAX_CENTS,
+  STANDARD_LIMIT_MAX_CENTS,
+  STEP_UP_ZAR_CENTS,
+  TOPUP_MAX_CENTS,
+  TOPUP_MIN_CENTS,
+  dayKey,
+  microToRateString,
+  monthKey,
+  quoteUsd,
+  rateToMicro,
+  yearKey,
+} from "./rules";
+import { centsToZar } from "@/lib/money";
+
+/**
+ * The ledger engine. Pure-ish functions: take state, return new state.
+ * Storage (cookies today, Supabase later) is a separate concern.
+ */
+
+export class WalletError extends Error {}
+
+// ---------- cards ----------
+
+function luhnCheckDigit(partial: string): number {
+  let sum = 0;
+  for (let i = 0; i < partial.length; i++) {
+    let d = Number(partial[partial.length - 1 - i]);
+    if (i % 2 === 0) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+/** Simulated, Luhn-valid PAN on a test-looking BIN. Never a real card. */
+function makePan(network: CardNetwork): string {
+  const prefix = network === "VISA" ? "4532" : "5425";
+  let body = prefix;
+  while (body.length < 15) body += String(randomInt(10));
+  return body + luhnCheckDigit(body);
+}
+
+function expiryFromNow(years: number, months = 0): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() + years * 12 + months);
+  return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getFullYear()).slice(2)}`;
+}
+
+export function newCard(opts: {
+  label: string;
+  cardType: CardType;
+  limitCents: number;
+  network?: CardNetwork;
+  internationalEnabled?: boolean;
+  lockedDomain?: string;
+}): VirtualCard {
+  const network = opts.network ?? (opts.cardType === "SINGLE_USE" ? "MASTERCARD" : "VISA");
+  const pan = makePan(network);
+  return {
+    id: randomUUID(),
+    label: opts.label.slice(0, 32) || (opts.cardType === "SINGLE_USE" ? "Single-use card" : "Virtual card"),
+    cardType: opts.cardType,
+    network,
+    panLast4: pan.slice(-4),
+    simulatedPan: pan,
+    simulatedCvv: String(randomInt(1000)).padStart(3, "0"),
+    expiry: opts.cardType === "SINGLE_USE" ? expiryFromNow(0, 1) : expiryFromNow(4),
+    spendLimitZarCents: opts.limitCents,
+    internationalEnabled: opts.internationalEnabled ?? true,
+    status: "ACTIVE",
+    spentMonthCents: 0,
+    spentMonthKey: monthKey(),
+    lockedDomain: opts.lockedDomain,
+    createdAt: Date.now(),
+  };
+}
+
+export function createCard(
+  state: WalletState,
+  input: { cardType: CardType; label?: string; limitCents: number; lockedDomain?: string },
+): { state: WalletState; card: VirtualCard } {
+  const limit = Math.trunc(input.limitCents);
+  const max = input.cardType === "SINGLE_USE" ? SINGLE_USE_MAX_CENTS : STANDARD_LIMIT_MAX_CENTS;
+  if (!Number.isSafeInteger(limit) || limit < 100_00 || limit > max) {
+    throw new WalletError(`Spend cap must be between R 100.00 and ${centsToZar(max)}.`);
+  }
+  const live = state.cards.filter((c) => c.status !== "BURNED");
+  if (live.length >= MAX_ACTIVE_CARDS) throw new WalletError(`You can have up to ${MAX_ACTIVE_CARDS} active cards.`);
+  const card = newCard({
+    label: input.label ?? "",
+    cardType: input.cardType,
+    limitCents: limit,
+    lockedDomain: input.lockedDomain,
+  });
+  // Keep at most 3 burned cards around for history so storage stays small.
+  const burned = state.cards.filter((c) => c.status === "BURNED").slice(-3);
+  return { state: { ...state, cards: [...live, ...burned, card] }, card };
+}
+
+export function updateCard(
+  state: WalletState,
+  id: string,
+  patch: { frozen?: boolean; internationalEnabled?: boolean; limitCents?: number; label?: string },
+): WalletState {
+  const card = state.cards.find((c) => c.id === id);
+  if (!card) throw new WalletError("Card not found.");
+  if (card.status === "BURNED") throw new WalletError("This card is burned and can't be changed.");
+  const next = { ...card };
+  if (typeof patch.frozen === "boolean") next.status = patch.frozen ? "FROZEN" : "ACTIVE";
+  if (typeof patch.internationalEnabled === "boolean") next.internationalEnabled = patch.internationalEnabled;
+  if (typeof patch.limitCents === "number") {
+    if (card.cardType === "SINGLE_USE") throw new WalletError("A single-use card's cap is fixed.");
+    const l = Math.trunc(patch.limitCents);
+    if (l < 100_00 || l > STANDARD_LIMIT_MAX_CENTS) throw new WalletError("Limit out of range.");
+    next.spendLimitZarCents = l;
+  }
+  if (typeof patch.label === "string" && patch.label.trim()) next.label = patch.label.trim().slice(0, 32);
+  return { ...state, cards: state.cards.map((c) => (c.id === id ? next : c)) };
+}
+
+// ---------- deposits ----------
+
+const METHOD_NAME: Record<DepositMethod, string> = {
+  PAYSHAP: "PayShap top-up",
+  INSTANT_EFT: "Instant EFT top-up",
+  BANK_TRANSFER: "Bank transfer top-up",
+};
+
+export function deposit(state: WalletState, method: DepositMethod, amountCents: number): WalletState {
+  const amt = Math.trunc(amountCents);
+  if (!METHOD_NAME[method]) throw new WalletError("Choose a top-up method.");
+  if (!Number.isSafeInteger(amt) || amt < TOPUP_MIN_CENTS || amt > TOPUP_MAX_CENTS) {
+    throw new WalletError(`Top-ups must be between ${centsToZar(TOPUP_MIN_CENTS)} and ${centsToZar(TOPUP_MAX_CENTS)}.`);
+  }
+  const entry: LedgerEntry = {
+    id: randomUUID(),
+    cardId: null,
+    type: "DEPOSIT",
+    merchantName: METHOD_NAME[method],
+    merchantUrl: null,
+    category: "Top-up",
+    method,
+    originalCurrency: "ZAR",
+    originalAmountCents: amt,
+    fxRate: null,
+    fxFeeZarCents: 0,
+    zarAmountCents: amt,
+    status: "COMPLETED",
+    declineReason: null,
+    createdAt: Date.now(),
+  };
+  return {
+    ...state,
+    wallet: { ...state.wallet, balanceZarCents: state.wallet.balanceZarCents + amt },
+    ledger: [entry, ...state.ledger],
+  };
+}
+
+// ---------- purchases ----------
+
+export type PurchaseInput = {
+  cardId: string;
+  merchantName: string;
+  merchantUrl?: string | null;
+  currency: Currency;
+  amountCents: number;
+};
+
+export type PurchaseContext = {
+  rateMicro: number;
+  /** A fingerprint / face check passed in the last few minutes. */
+  stepUpFresh: boolean;
+  scam?: { verdict: Verdict; score: number; domain: string } | null;
+};
+
+export type PurchaseOutcome =
+  | { kind: "approved"; state: WalletState; entry: LedgerEntry }
+  | { kind: "declined"; state: WalletState; entry: LedgerEntry }
+  | { kind: "step_up"; reasons: string[]; totalZarCents: number };
+
+/** Why this payment needs a fingerprint / face check, if it does. */
+export function stepUpReasons(currency: Currency, totalZarCents: number, verdict?: Verdict): string[] {
+  const r: string[] = [];
+  if (currency === "USD") r.push("International (USD) payment");
+  if (totalZarCents >= STEP_UP_ZAR_CENTS) r.push(`Amount is ${centsToZar(STEP_UP_ZAR_CENTS)} or more`);
+  if (verdict === "CAUTION") r.push("Scam Shield flagged this store");
+  return r;
+}
+
+export function categorize(merchant: string): string {
+  const m = merchant.toLowerCase();
+  const map: [RegExp, string][] = [
+    [/netflix|showmax|spotify|steam|playstation|xbox|disney|apple music|youtube|dstv/, "Entertainment"],
+    [/uber|bolt|lyft|flysafair|airlink|lift|booking|airbnb|travelstart/, "Travel"],
+    [/takealot|amazon|shein|temu|makro|game|superbalist|bash|ebay|aliexpress|nike|adidas/, "Shopping"],
+    [/checkers|sixty60|woolworths|pick n pay|pnp|mr d|uber eats|spar/, "Groceries & food"],
+    [/openai|chatgpt|claude|anthropic|google|microsoft|adobe|canva|github|notion|figma/, "Software"],
+    [/vodacom|mtn|telkom|cell c|rain/, "Airtime & data"],
+  ];
+  return map.find(([re]) => re.test(m))?.[1] ?? "Online purchase";
+}
+
+function rollCounters(state: WalletState): WalletState {
+  const c = { ...state.wallet.counters };
+  const d = dayKey(), m = monthKey(), y = yearKey();
+  if (c.dayKey !== d) Object.assign(c, { dayKey: d, dayCents: 0 });
+  if (c.monthKey !== m) Object.assign(c, { monthKey: m, monthCents: 0 });
+  if (c.yearKey !== y) Object.assign(c, { yearKey: y, crossBorderYearCents: 0 });
+  const cards = state.cards.map((card) =>
+    card.spentMonthKey === m ? card : { ...card, spentMonthKey: m, spentMonthCents: 0 },
+  );
+  return { ...state, wallet: { ...state.wallet, counters: c }, cards };
+}
+
+export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: PurchaseContext): PurchaseOutcome {
+  const state = rollCounters(stateIn);
+  const amount = Math.trunc(input.amountCents);
+  const merchantName = (input.merchantName || "").trim().slice(0, 60);
+  if (!merchantName) throw new WalletError("Enter a merchant name.");
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new WalletError("Enter an amount greater than zero.");
+  if (input.currency !== "ZAR" && input.currency !== "USD") throw new WalletError("Currency must be ZAR or USD.");
+  if (amount > 1_000_000_00) throw new WalletError("That amount is too large for this demo.");
+  const card = state.cards.find((c) => c.id === input.cardId);
+  if (!card) throw new WalletError("Choose a card.");
+
+  const isUsd = input.currency === "USD";
+  const q = isUsd ? quoteUsd(amount, ctx.rateMicro) : { baseZarCents: amount, feeZarCents: 0, totalZarCents: amount };
+  const verdict = ctx.scam?.verdict;
+
+  const base: Omit<LedgerEntry, "status" | "declineReason"> = {
+    id: randomUUID(),
+    cardId: card.id,
+    type: "PURCHASE",
+    merchantName,
+    merchantUrl: input.merchantUrl || null,
+    category: categorize(merchantName),
+    originalCurrency: input.currency,
+    originalAmountCents: amount,
+    fxRate: isUsd ? microToRateString(ctx.rateMicro) : null,
+    fxFeeZarCents: q.feeZarCents,
+    zarAmountCents: q.totalZarCents,
+    scamVerdict: verdict,
+    createdAt: Date.now(),
+  };
+
+  const decline = (reason: string): PurchaseOutcome => {
+    const entry: LedgerEntry = { ...base, status: "DECLINED", declineReason: reason };
+    return { kind: "declined", entry, state: { ...state, ledger: [entry, ...state.ledger] } };
+  };
+
+  // Card rules, in the order a real issuer would check them.
+  if (card.status === "BURNED") return decline("Card already burned (single-use)");
+  if (card.status === "FROZEN") return decline("Card is frozen");
+  if (isUsd && !card.internationalEnabled) return decline("International (USD) spend is off for this card");
+  if (verdict === "DANGER") return decline(`Blocked by Scam Shield: ${ctx.scam!.domain} is high risk`);
+  if (verdict === "CAUTION" && card.cardType !== "SINGLE_USE") {
+    return decline("Scam Shield: use a single-use burnable card for this store");
+  }
+  if (card.lockedDomain && ctx.scam?.domain && card.lockedDomain !== ctx.scam.domain) {
+    return decline(`This single-use card only works at ${card.lockedDomain}`);
+  }
+  if (card.cardType === "SINGLE_USE" && q.totalZarCents > card.spendLimitZarCents) {
+    return decline(`Over the card's cap of ${centsToZar(card.spendLimitZarCents)}`);
+  }
+  if (card.cardType === "STANDARD" && card.spentMonthCents + q.totalZarCents > card.spendLimitZarCents) {
+    const left = Math.max(0, card.spendLimitZarCents - card.spentMonthCents);
+    return decline(`Over the monthly limit (${centsToZar(left)} left this month)`);
+  }
+  if (isUsd && state.wallet.counters.crossBorderYearCents + q.totalZarCents > SARB_SDA_YEAR_CENTS) {
+    return decline("Over your SARB annual allowance (R2 million)");
+  }
+  if (q.totalZarCents > state.wallet.balanceZarCents) {
+    return decline(`Insufficient balance (${centsToZar(state.wallet.balanceZarCents)} available)`);
+  }
+
+  // Strong customer authentication for risky payments. Not a decline: ask, then retry.
+  const reasons = stepUpReasons(input.currency, q.totalZarCents, verdict);
+  if (reasons.length && !ctx.stepUpFresh) return { kind: "step_up", reasons, totalZarCents: q.totalZarCents };
+
+  const burn = card.cardType === "SINGLE_USE";
+  const entry: LedgerEntry = { ...base, status: "COMPLETED", declineReason: null, cardBurned: burn || undefined };
+  const c = state.wallet.counters;
+  return {
+    kind: "approved",
+    entry,
+    state: {
+      wallet: {
+        ...state.wallet,
+        balanceZarCents: state.wallet.balanceZarCents - q.totalZarCents,
+        counters: {
+          ...c,
+          dayCents: c.dayCents + q.totalZarCents,
+          monthCents: c.monthCents + q.totalZarCents,
+          crossBorderYearCents: c.crossBorderYearCents + (isUsd ? q.totalZarCents : 0),
+        },
+      },
+      cards: state.cards.map((x) =>
+        x.id !== card.id
+          ? x
+          : {
+              ...x,
+              spentMonthCents: x.spentMonthCents + q.totalZarCents,
+              ...(burn ? { status: "BURNED" as const, burnedAt: Date.now() } : {}),
+            },
+      ),
+      ledger: [entry, ...state.ledger],
+    },
+  };
+}
+
+// ---------- seed ----------
+
+/** A believable starting wallet so the demo isn't empty. Balance = R 5,000.00. */
+export function seedState(ownerName: string): WalletState {
+  const now = Date.now();
+  const day = 86_400_000;
+  const main = newCard({ label: "Everyday card", cardType: "STANDARD", limitCents: 15_000_00, network: "VISA" });
+  const rate = rateToMicro("18.74");
+  const usd = quoteUsd(25_00, rate);
+
+  const mk = (e: Partial<LedgerEntry> & Pick<LedgerEntry, "type" | "merchantName" | "zarAmountCents">, ago: number): LedgerEntry => ({
+    id: randomUUID(),
+    cardId: e.type === "DEPOSIT" ? null : main.id,
+    merchantUrl: null,
+    category: e.type === "DEPOSIT" ? "Top-up" : categorize(e.merchantName),
+    originalCurrency: "ZAR",
+    originalAmountCents: e.zarAmountCents,
+    fxRate: null,
+    fxFeeZarCents: 0,
+    status: "COMPLETED",
+    declineReason: null,
+    createdAt: now - ago,
+    ...e,
+  });
+
+  const purchases = [
+    mk({ type: "PURCHASE", merchantName: "Takealot", merchantUrl: "https://www.takealot.com", zarAmountCents: 549_00 }, 1 * day),
+    mk(
+      {
+        type: "PURCHASE",
+        merchantName: "Steam",
+        merchantUrl: "https://store.steampowered.com",
+        originalCurrency: "USD",
+        originalAmountCents: 25_00,
+        fxRate: microToRateString(rate),
+        fxFeeZarCents: usd.feeZarCents,
+        zarAmountCents: usd.totalZarCents,
+      },
+      2 * day,
+    ),
+    mk({ type: "PURCHASE", merchantName: "Checkers Sixty60", zarAmountCents: 386_45 }, 3 * day),
+  ];
+  const spent = purchases.reduce((s, p) => s + p.zarAmountCents, 0);
+  const topUp = mk({ type: "DEPOSIT", merchantName: METHOD_NAME.PAYSHAP, method: "PAYSHAP", zarAmountCents: 5_000_00 + spent }, 4 * day);
+
+  return {
+    wallet: {
+      id: randomUUID(),
+      ownerName,
+      currency: "ZAR",
+      balanceZarCents: 5_000_00,
+      counters: {
+        dayKey: dayKey(),
+        dayCents: 0,
+        monthKey: monthKey(),
+        monthCents: spent,
+        yearKey: yearKey(),
+        crossBorderYearCents: usd.totalZarCents,
+      },
+      createdAt: now - 4 * day,
+    },
+    cards: [{ ...main, spentMonthCents: spent }],
+    ledger: [...purchases, topUp],
+  };
+}

@@ -1,0 +1,89 @@
+// Domain types. Every money field is INTEGER CENTS (see CLAUDE.md "Money Rule").
+
+export type Currency = "ZAR" | "USD";
+export type CardType = "STANDARD" | "SINGLE_USE";
+export type CardStatus = "ACTIVE" | "FROZEN" | "BURNED";
+export type CardNetwork = "VISA" | "MASTERCARD";
+export type DepositMethod = "PAYSHAP" | "INSTANT_EFT" | "BANK_TRANSFER";
+export type LedgerType = "DEPOSIT" | "PURCHASE" | "REFUND";
+export type LedgerStatus = "COMPLETED" | "DECLINED";
+export type Verdict = "SAFE" | "CAUTION" | "DANGER";
+
+export type VirtualCard = {
+  id: string;
+  label: string;
+  cardType: CardType;
+  network: CardNetwork;
+  panLast4: string;
+  simulatedPan: string;
+  simulatedCvv: string;
+  expiry: string; // MM/YY
+  /** STANDARD: monthly limit. SINGLE_USE: the one-off spend cap. */
+  spendLimitZarCents: number;
+  internationalEnabled: boolean;
+  status: CardStatus;
+  spentMonthCents: number;
+  spentMonthKey: string; // YYYY-MM the counter belongs to
+  /** Optional: single-use card created for a specific store. */
+  lockedDomain?: string;
+  burnedAt?: number;
+  createdAt: number;
+};
+
+/** What the browser receives: PAN and CVV only after a "reveal". */
+export type PublicCard = Omit<VirtualCard, "simulatedPan" | "simulatedCvv">;
+
+export type LedgerEntry = {
+  id: string;
+  cardId: string | null;
+  type: LedgerType;
+  merchantName: string;
+  merchantUrl: string | null;
+  category: string;
+  method?: DepositMethod;
+  originalCurrency: Currency;
+  originalAmountCents: number;
+  /** ZAR per 1 USD as a fixed 4-decimal string (e.g. "18.7400"), never a float. */
+  fxRate: string | null;
+  fxFeeZarCents: number;
+  /** Total ZAR moved (incl. FX fee). Positive for deposits, positive for purchases (direction from type). */
+  zarAmountCents: number;
+  status: LedgerStatus;
+  declineReason: string | null;
+  scamVerdict?: Verdict;
+  cardBurned?: boolean;
+  createdAt: number;
+};
+
+export type SpendCounters = {
+  dayKey: string;
+  dayCents: number;
+  monthKey: string;
+  monthCents: number;
+  yearKey: string;
+  /** Foreign-currency spend this calendar year, tracked against the SARB allowance. */
+  crossBorderYearCents: number;
+};
+
+export type Wallet = {
+  id: string;
+  ownerName: string;
+  currency: "ZAR";
+  balanceZarCents: number;
+  counters: SpendCounters;
+  createdAt: number;
+};
+
+export type WalletState = {
+  wallet: Wallet;
+  cards: VirtualCard[];
+  ledger: LedgerEntry[]; // newest first
+};
+
+export type FxQuote = {
+  /** ZAR per USD x 1,000,000, so all maths stays integer. */
+  rateMicro: number;
+  rate: string; // "18.7400"
+  source: "live" | "cached" | "fallback";
+  updatedAt: number;
+};

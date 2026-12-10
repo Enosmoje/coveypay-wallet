@@ -1,39 +1,138 @@
 import Link from "next/link";
-import { Eye, Fingerprint, ScanFace, ShieldCheck } from "lucide-react";
+import { ArrowRight, CreditCard, Eye, Fingerprint, Flame, Globe2, ScanFace, ScanSearch, ShieldCheck, Wallet } from "lucide-react";
+import { Disclaimer, Logo } from "@/components/Logo";
+import { LandingScanner } from "./LandingScanner";
 
-// Placeholder landing page; the full wallet landing page arrives in the prototype phase.
-export default function Home() {
+export default function Landing() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-        <ShieldCheck className="h-3.5 w-3.5" /> Security module preview
-      </span>
-      <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-        Hold ZAR. Shop globally. Prove it&apos;s you.
-      </h1>
-      <p className="mx-auto mt-3 max-w-xl text-slate-600">
-        CoveyPay protects every risky payment with fingerprint / Face ID, a live face check and an eye check, all
-        running on your own device.
-      </p>
-      <div className="mt-8 grid gap-3 sm:grid-cols-3">
-        {[
-          { icon: Fingerprint, t: "Fingerprint / Face ID", d: "Bank-grade passkeys" },
-          { icon: ScanFace, t: "Face liveness", d: "Random moves beat photos" },
-          { icon: Eye, t: "Eye liveness", d: "Blink + gaze tracking" },
-        ].map(({ icon: Icon, t, d }) => (
-          <div key={t} className="rounded-2xl border border-slate-200 bg-white p-5">
-            <Icon className="mx-auto h-8 w-8 text-emerald-600" strokeWidth={1.5} />
-            <p className="mt-2 font-medium">{t}</p>
-            <p className="text-sm text-slate-500">{d}</p>
+    <div className="flex min-h-dvh flex-col bg-white">
+      <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+          <Logo />
+          <Link href="/dashboard" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800">
+            Launch Wallet Demo <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </header>
+
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="relative overflow-hidden bg-slate-950 text-white">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.25),transparent_55%)]" />
+          <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1.1fr_1fr] md:py-20">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+                <ShieldCheck className="h-3.5 w-3.5" /> Built for South African online shoppers
+              </span>
+              <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+                Hold ZAR. Shop the world.
+                <span className="block text-emerald-400">Never get scammed.</span>
+              </h1>
+              <p className="mt-4 max-w-lg text-lg text-slate-300">
+                A rand wallet with virtual Visa &amp; Mastercard cards for local and US stores, and a Scam Shield that
+                checks every shop before you pay.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-emerald-500 px-5 font-semibold text-slate-950 hover:bg-emerald-400">
+                  Launch Wallet Demo <ArrowRight className="h-4 w-4" />
+                </Link>
+                <a href="#scanner" className="inline-flex h-12 items-center gap-2 rounded-xl px-5 font-medium text-white ring-1 ring-white/20 hover:bg-white/5">
+                  <ScanSearch className="h-4 w-4" /> Try Scam Scanner Free
+                </a>
+              </div>
+              <p className="mt-4 text-xs text-slate-500">No sign-up. Demo wallet loads with R 5,000.00 of play money.</p>
+            </div>
+
+            {/* Mock card stack */}
+            <div className="relative mx-auto hidden h-72 w-full max-w-sm md:block">
+              <div className="absolute right-0 top-10 aspect-[1.586] w-80 rotate-6 rounded-2xl bg-[linear-gradient(135deg,#7c2d12,#b45309_45%,#f59e0b)] p-5 shadow-2xl">
+                <p className="text-xs uppercase tracking-wider text-white/70">Single-use</p>
+                <p className="font-semibold">Sneaker site</p>
+                <p className="absolute bottom-5 left-5 flex items-center gap-1 text-sm"><Flame className="h-4 w-4" /> Burns after 1 payment</p>
+              </div>
+              <div className="absolute left-0 top-0 aspect-[1.586] w-80 -rotate-3 rounded-2xl bg-[linear-gradient(135deg,#0f172a,#1e293b_40%,#334155_70%,#0f172a)] p-5 shadow-2xl ring-1 ring-white/10">
+                <div className="flex justify-between">
+                  <p className="font-semibold">Everyday card</p>
+                  <p className="text-lg font-bold italic">VISA</p>
+                </div>
+                <p className="mt-12 font-mono text-lg tracking-widest">4532 •••• •••• 8841</p>
+                <p className="mt-2 text-xs text-white/60">R 5,000.00 available</p>
+              </div>
+            </div>
           </div>
-        ))}
-      </div>
-      <Link
-        href="/security"
-        className="mt-8 inline-flex rounded-xl bg-slate-900 px-5 py-3 font-medium text-white hover:bg-slate-800"
-      >
-        Open Security Center
-      </Link>
+        </section>
+
+        {/* 3 pillars */}
+        <section className="mx-auto grid max-w-6xl gap-4 px-4 py-14 md:grid-cols-3">
+          {[
+            { icon: Wallet, t: "Hold ZAR, shop globally", d: "Top up with PayShap or Instant EFT. Spend in rands or US dollars with live exchange rates and a flat 2% FX fee shown upfront." },
+            { icon: ScanSearch, t: "Scam Shield scans stores", d: "Domain age, look-alike brand names, Google threat lists and a storefront audit give every shop a trust score before you pay." },
+            { icon: Flame, t: "Burnable cards for risky sites", d: "Not sure about a store? Use a single-use card with a strict cap. After one payment it burns and can never be charged again." },
+          ].map(({ icon: Icon, t, d }) => (
+            <div key={t} className="rounded-2xl border border-slate-200 p-6">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                <Icon className="h-5 w-5" />
+              </span>
+              <h3 className="mt-4 text-lg font-semibold">{t}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{d}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* Scanner widget */}
+        <section id="scanner" className="scroll-mt-20 bg-slate-50 py-14">
+          <div className="mx-auto max-w-2xl px-4">
+            <h2 className="text-center text-3xl font-semibold tracking-tight">Try Scam Scanner Free</h2>
+            <p className="mt-2 text-center text-slate-600">Paste any online store link. Takes about 5 seconds.</p>
+            <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+              <LandingScanner />
+            </div>
+          </div>
+        </section>
+
+        {/* Security */}
+        <section className="mx-auto max-w-6xl px-4 py-14">
+          <h2 className="text-center text-3xl font-semibold tracking-tight">Big payments need you, not just your password</h2>
+          <p className="mx-auto mt-2 max-w-2xl text-center text-slate-600">
+            US-dollar payments, purchases over R 2,000 and flagged stores ask for your fingerprint or face. Checks run on
+            your own phone; your biometrics never reach our servers.
+          </p>
+          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+            {[
+              { icon: Fingerprint, t: "Fingerprint / Face ID", d: "Bank-grade passkeys" },
+              { icon: ScanFace, t: "Live face scan", d: "Random moves beat photos & videos" },
+              { icon: Eye, t: "Eye check", d: "Blink + gaze tracking" },
+            ].map(({ icon: Icon, t, d }) => (
+              <div key={t} className="rounded-2xl bg-slate-900 p-5 text-white">
+                <Icon className="h-7 w-7 text-emerald-400" strokeWidth={1.5} />
+                <p className="mt-3 font-semibold">{t}</p>
+                <p className="text-sm text-slate-400">{d}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="bg-emerald-500">
+          <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-12 text-center md:flex-row md:justify-between md:text-left">
+            <div>
+              <h2 className="text-2xl font-semibold text-slate-950">See it in action</h2>
+              <p className="text-slate-900/80">Top up, create a burnable card and make a test purchase in under a minute.</p>
+            </div>
+            <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-slate-950 px-6 font-semibold text-white hover:bg-slate-800">
+              <CreditCard className="h-4 w-4" /> Launch Wallet Demo
+            </Link>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-slate-100 px-4 py-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2">
+          <p className="flex items-center gap-1.5 text-xs text-slate-400">
+            <Globe2 className="h-3.5 w-3.5" /> ZAR · USD · PayShap · Instant EFT
+          </p>
+          <Disclaimer />
+        </div>
+      </footer>
     </div>
   );
 }

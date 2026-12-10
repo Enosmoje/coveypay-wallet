@@ -1,0 +1,110 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Flame, Globe2, Plus, ScanSearch, ShoppingCart } from "lucide-react";
+import { Card } from "@/components/ui";
+import { useWallet } from "@/components/wallet/WalletProvider";
+import { TopUpDialog } from "@/components/wallet/TopUpDialog";
+import { FxEstimator } from "@/components/wallet/FxEstimator";
+import { TransactionFeed } from "@/components/wallet/TransactionFeed";
+import { centsToZar } from "@/lib/money";
+import { SARB_SDA_YEAR_CENTS } from "@/lib/wallet/rules";
+
+export default function WalletHome() {
+  const { data, loading, setCheckoutOpen } = useWallet();
+  const [topUp, setTopUp] = useState(false);
+
+  if (loading || !data) return <Skeleton />;
+  const { wallet, cards, ledger, fx } = data;
+  const c = wallet.counters;
+  const sdaPct = Math.min(100, (c.crossBorderYearCents / SARB_SDA_YEAR_CENTS) * 100);
+  const activeCards = cards.filter((x) => x.status !== "BURNED").length;
+
+  const actions = [
+    { label: "Add ZAR", icon: Plus, onClick: () => setTopUp(true) },
+    { label: "Test purchase", icon: ShoppingCart, onClick: () => setCheckoutOpen(true) },
+    { label: "Burnable card", icon: Flame, href: "/dashboard/cards?new=single" },
+    { label: "Scan a store", icon: ScanSearch, href: "/dashboard/scanner" },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 p-5 text-white shadow-lg sm:p-6">
+        <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-500/20 blur-3xl" />
+        <p className="text-sm text-slate-300">Available balance</p>
+        <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{centsToZar(wallet.balanceZarCents)}</p>
+        <p className="mt-1 text-xs text-slate-400">ZAR wallet · {activeCards} active card{activeCards === 1 ? "" : "s"}</p>
+
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <div className="rounded-2xl bg-white/5 p-3">
+            <p className="text-xs text-slate-400">Spent today</p>
+            <p className="font-semibold tabular-nums">{centsToZar(c.dayKey === todayKey() ? c.dayCents : 0)}</p>
+          </div>
+          <div className="rounded-2xl bg-white/5 p-3">
+            <p className="text-xs text-slate-400">Spent this month</p>
+            <p className="font-semibold tabular-nums">{centsToZar(c.monthCents)}</p>
+          </div>
+        </div>
+
+        <div className="mt-3 rounded-2xl bg-white/5 p-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="flex items-center gap-1.5 text-slate-300">
+              <Globe2 className="h-3.5 w-3.5" /> SARB cross-border allowance {c.yearKey}
+            </span>
+            <span className="tabular-nums text-slate-400">{sdaPct.toFixed(sdaPct < 1 ? 2 : 0)}%</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(sdaPct, 0.8)}%` }} />
+          </div>
+          <p className="mt-1.5 text-xs tabular-nums text-slate-400">
+            {centsToZar(c.crossBorderYearCents)} / {centsToZar(SARB_SDA_YEAR_CENTS)} single discretionary allowance
+          </p>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-4 gap-2">
+        {actions.map((a) => {
+          const inner = (
+            <>
+              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-800 shadow-sm ring-1 ring-slate-200">
+                <a.icon className="h-5 w-5" />
+              </span>
+              <span className="text-center text-xs font-medium text-slate-700">{a.label}</span>
+            </>
+          );
+          return a.href ? (
+            <Link key={a.label} href={a.href} className="flex flex-col items-center gap-1.5">
+              {inner}
+            </Link>
+          ) : (
+            <button key={a.label} onClick={a.onClick} className="flex flex-col items-center gap-1.5">
+              {inner}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+        <FxEstimator fx={fx} />
+        <TransactionFeed ledger={ledger} cards={cards} limit={12} />
+      </div>
+
+      <TopUpDialog open={topUp} onOpenChange={setTopUp} />
+    </div>
+  );
+}
+
+function todayKey() {
+  return new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
+}
+
+function Skeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="h-64 animate-pulse rounded-3xl bg-slate-200" />
+      <div className="h-20 animate-pulse rounded-2xl bg-slate-200" />
+      <Card className="h-64 animate-pulse bg-slate-100" />
+    </div>
+  );
+}
