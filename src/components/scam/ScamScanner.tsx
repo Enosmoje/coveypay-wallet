@@ -160,10 +160,17 @@ export function ScanReport({ result, compact, action }: { result: ScanResult; co
       {!compact && (
         <p className="text-[11px] text-slate-500">
           Checks run: address & SSL · {result.checks.rdap ? "domain age (RDAP)" : "domain age unavailable"} ·{" "}
-          {result.checks.safeBrowsing ? "Google Safe Browsing" : "Safe Browsing off (no key)"} ·{" "}
+          {result.checks.safeBrowsingStatus === "ok"
+            ? "Google Safe Browsing"
+            : result.checks.safeBrowsingStatus === "error"
+              ? "Safe Browsing error"
+              : "Safe Browsing off (no key)"} ·{" "}
           {result.checks.storefront ? "storefront audit" : "storefront not loaded"}
           {result.checks.ai ? " · Claude AI audit" : ""}. A score is a guide, not a guarantee.
         </p>
+      )}
+      {!compact && result.checks.safeBrowsingStatus === "error" && result.checks.safeBrowsingError && (
+        <p className="rounded-lg bg-white/70 p-2 text-[11px] text-rose-700">Safe Browsing: {result.checks.safeBrowsingError}</p>
       )}
     </div>
   );

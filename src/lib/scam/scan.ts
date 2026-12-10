@@ -3,6 +3,7 @@ import type { Verdict } from "@/lib/wallet/types";
 import { BAIT_WORDS, BRANDS, RISKY_TLDS, TRUSTED, levenshtein, registrableDomain } from "./domains";
 import { safeFetchText } from "./safeFetch";
 
+export type SafeBrowsingStatus = "ok" | "off" | "error";
 export type Severity = "good" | "info" | "warn" | "bad";
 export type Finding = { category: string; label: string; detail: string; severity: Severity; points: number };
 
@@ -13,7 +14,15 @@ export type ScanResult = {
   riskScore: number; // 0..100 TRUST score (higher = safer)
   verdict: Verdict;
   findings: Finding[];
-  checks: { rdap: boolean; safeBrowsing: boolean; storefront: boolean; ai: boolean };
+  checks: {
+    rdap: boolean;
+    safeBrowsing: boolean;
+    /** "off" = no key set, "error" = Google rejected the call (see safeBrowsingError) */
+    safeBrowsingStatus: SafeBrowsingStatus;
+    safeBrowsingError?: string;
+    storefront: boolean;
+    ai: boolean;
+  };
   scannedAt: number;
 };
 
@@ -155,10 +164,18 @@ export async function scanStore(input: string): Promise<ScanResult> {
     riskScore: score,
     verdict,
     findings,
-    checks: { rdap: age.days !== null, safeBrowsing: threat.checked, storefront: !!page?.ok, ai: aiUsed },
+    checks: {
+      rdap: age.days !== null,
+      safeBrowsing: threat.checked,
+      safeBrowsingStatus: threat.status,
+      safeBrowsingError: threat.error,
+      storefront: !!page?.ok,
+      ai: aiUsed,
+    },
     scannedAt: Date.now(),
   };
-  cache.set(domain, result);
+  // Don't cache a report made while an outside check was failing.
+  if (threat.status !== "error") cache.set(domain, result);
   if (cache.size > 500) cache.delete(cache.keys().next().value!);
   return result;
 }
@@ -186,14 +203,23 @@ async function domainAge(domain: string): Promise<{ days: number | null; note: s
 
 // ---------- Google Safe Browsing ----------
 
-async function safeBrowsing(url: string): Promise<{ checked: boolean; threats: string[] }> {
-  const key = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
-  if (!key) return { checked: false, threats: [] };
+type SbResult = { checked: boolean; threats: string[]; status: SafeBrowsingStatus; error?: string };
+
+/** Reads the key, forgiving stray spaces, newlines or quotes from copy-paste. */
+export function safeBrowsingKey(): string | null {
+  const k = (process.env.GOOGLE_SAFE_BROWSING_API_KEY ?? "").trim().replace(/^["']|["']$/g, "").trim();
+  return k || null;
+}
+
+export async function safeBrowsing(url: string): Promise<SbResult> {
+  const key = safeBrowsingKey();
+  if (!key) return { checked: false, threats: [], status: "off" };
   try {
     const res = await fetch(`https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(key)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
+      cache: "no-store",
       body: JSON.stringify({
         client: { clientId: "coveypay", clientVersion: "1.0" },
         threatInfo: {
@@ -204,13 +230,29 @@ async function safeBrowsing(url: string): Promise<{ checked: boolean; threats: s
         },
       }),
     });
-    if (!res.ok) return { checked: false, threats: [] };
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = String(data?.error?.message ?? `HTTP ${res.status}`).slice(0, 300);
+      console.error("[safe-browsing]", res.status, msg);
+      return { checked: false, threats: [], status: "error", error: explainSbError(res.status, msg) };
+    }
     const threats = [...new Set<string>((data.matches ?? []).map((m: { threatType: string }) => m.threatType))];
-    return { checked: true, threats };
-  } catch {
-    return { checked: false, threats: [] };
+    return { checked: true, threats, status: "ok" };
+  } catch (e) {
+    console.error("[safe-browsing]", (e as Error).message);
+    return { checked: false, threats: [], status: "error", error: "Couldn't reach Google (timeout)." };
   }
+}
+
+function explainSbError(status: number, msg: string): string {
+  const m = msg.toLowerCase();
+  if (m.includes("api key not valid") || m.includes("api_key_invalid")) return "Google says the API key isn't valid. Re-copy it into Vercel.";
+  if (m.includes("has not been used") || m.includes("is disabled") || m.includes("service_disabled"))
+    return "Safe Browsing API isn't enabled in this Google Cloud project. Enable it, then wait 2-5 minutes.";
+  if (m.includes("blocked") || m.includes("referer") || m.includes("ip address") || status === 403)
+    return `Google blocked the key (${msg}). Check API restrictions include Safe Browsing API and Application restrictions are "None".`;
+  if (status === 429) return "Daily Safe Browsing quota used up.";
+  return `Google error ${status}: ${msg}`;
 }
 
 // ---------- storefront ----------
