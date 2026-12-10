@@ -11,6 +11,8 @@ type Toast = { id: number; tone: "ok" | "err"; text: string };
 type Ctx = {
   data: WalletSnapshot | null;
   loading: boolean;
+  /** Signed-in account that hasn't passed a fingerprint / face / eye check yet. */
+  locked: boolean;
   refresh: () => Promise<void>;
   /** POST /api/wallet; throws Error(message) on failure; updates state if a snapshot comes back. */
   act: <T = Record<string, unknown>>(action: string, payload?: Record<string, unknown>) => Promise<T>;
@@ -35,6 +37,7 @@ export function useWallet() {
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<WalletSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [locked, setLocked] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [stepUpReq, setStepUpReq] = useState<string[] | null>(null);
   const stepUpResolve = useRef<((ok: boolean) => void) | null>(null);
@@ -43,7 +46,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/wallet", { cache: "no-store" });
-    if (res.ok) setData(await res.json());
+    if (res.status === 423) {
+      setLocked(true);
+      setData(null);
+    } else if (res.ok) {
+      setLocked(false);
+      setData(await res.json());
+    }
     setLoading(false);
   }, []);
 
@@ -58,6 +67,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ action, ...payload }),
     });
     const json = await res.json().catch(() => ({}));
+    if (res.status === 423) {
+      setLocked(true);
+      setData(null);
+      throw new Error(json.error || "Verify it's you first.");
+    }
     if (json.wallet && json.cards) {
       const { wallet, cards, ledger, fx, security, settings, account } = json;
       setData({ wallet, cards, ledger, fx, security, settings, account });
@@ -93,7 +107,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <WalletCtx.Provider
-      value={{ data, loading, refresh, act, stepUp, toast, checkoutOpen, setCheckoutOpen, checkoutPreset }}
+      value={{ data, loading, locked, refresh, act, stepUp, toast, checkoutOpen, setCheckoutOpen, checkoutPreset }}
     >
       {children}
       <StepUpDialog

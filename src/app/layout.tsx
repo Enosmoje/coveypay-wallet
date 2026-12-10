@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "Hold ZAR, shop globally with virtual cards, and scan stores for scams before you pay.",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2b3966", viewportFit: "cover" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#374d94", viewportFit: "cover" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

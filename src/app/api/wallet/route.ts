@@ -14,7 +14,7 @@ import {
 import { loadState, resetState, saveState, toPublic } from "@/lib/wallet/store";
 import { getUsdZar } from "@/lib/fx";
 import { stepUpStatus } from "@/lib/security/stepUp";
-import { getOrCreateUser } from "@/lib/security/session";
+import { getOrCreateUser, isUnlocked } from "@/lib/security/session";
 import { currentAccount, supabaseConfigured } from "@/lib/supabase/server";
 import { randomId, shortCode, sign, verify } from "@/lib/security/signed";
 import { scanStore } from "@/lib/scam/scan";
@@ -54,8 +54,21 @@ async function snapshot(state: WalletState) {
   };
 }
 
+/**
+ * Signed-in accounts are locked until the user passes fingerprint / Face ID,
+ * a face scan or an eye scan. Until then the wallet API answers 423 Locked
+ * and returns nothing about the wallet.
+ */
+async function lockedResponse() {
+  if (!(await currentAccount())) return null;
+  if (await isUnlocked()) return null;
+  return NextResponse.json({ locked: true, error: "Verify it's you to open your wallet." }, { status: 423 });
+}
+
 /** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status, settings */
 export async function GET() {
+  const locked = await lockedResponse();
+  if (locked) return locked;
   return NextResponse.json(await snapshot(await loadState()));
 }
 
@@ -75,6 +88,8 @@ export async function POST(req: NextRequest) {
   if (!rateLimit(`wallet:${clientKey(req)}`, 60, 60_000)) {
     return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   }
+  const locked = await lockedResponse();
+  if (locked) return locked;
   const body = await req.json().catch(() => ({}));
   let state = await loadState();
 

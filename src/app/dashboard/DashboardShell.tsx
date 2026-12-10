@@ -7,6 +7,7 @@ import { CloudUpload, CreditCard, Home, LogIn, LogOut, QrCode, RotateCcw, ScanSe
 import { Disclaimer, Logo } from "@/components/Logo";
 import { Button } from "@/components/ui";
 import { CheckoutDialog } from "@/components/wallet/CheckoutDialog";
+import { LockScreen } from "@/components/security/LockScreen";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { cn } from "@/lib/cn";
 
@@ -20,7 +21,7 @@ const NAV = [
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { setCheckoutOpen, act, toast, data, refresh } = useWallet();
+  const { setCheckoutOpen, act, toast, data, refresh, locked } = useWallet();
   // Keep balance + security status fresh when moving between tabs.
   useEffect(() => {
     void refresh();
@@ -40,6 +41,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     await act("reset");
     toast("Demo wallet reset");
   }
+
+  // Signed in but not verified yet: nothing else is shown or usable.
+  if (locked) return <LockScreen onUnlocked={() => void refresh()} />;
 
   return (
     <div className="min-h-dvh md:pl-64">

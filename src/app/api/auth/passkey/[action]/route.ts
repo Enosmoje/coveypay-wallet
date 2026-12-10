@@ -7,9 +7,11 @@ import {
   type AuthenticatorTransportFuture,
 } from "@simplewebauthn/server";
 import { relyingParty } from "@/lib/security/rp";
+import { currentAccount } from "@/lib/supabase/server";
 import {
   getOrCreateUser,
   getPasskeys,
+  isUnlocked,
   markVerified,
   savePasskeys,
   setChallenge,
@@ -31,6 +33,12 @@ export const runtime = "nodejs";
 export async function POST(req: NextRequest, ctx: { params: Promise<{ action: string }> }) {
   const { action } = await ctx.params;
   const { rpID, rpName, origin } = relyingParty(req);
+
+  // Adding or removing a device on an account needs the account to be unlocked
+  // first, so a stolen password alone can't register the thief's fingerprint.
+  if ((action === "register-options" || action === "remove-all") && (await currentAccount()) && !(await isUnlocked())) {
+    return fail("Verify with a face or eye scan first, then add this device.", 423);
+  }
 
   try {
     switch (action) {
