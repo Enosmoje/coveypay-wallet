@@ -112,7 +112,8 @@ export async function scanStore(input: string): Promise<ScanResult> {
   // ---- 3. Google Safe Browsing ----
   if (threat.checked) {
     if (threat.threats.length) {
-      add({ category: "Threat intel", label: "Listed by Google Safe Browsing", detail: `Flagged as: ${threat.threats.join(", ").toLowerCase().replace(/_/g, " ")}.`, severity: "bad", points: -100 });
+      // Google's usage rules: warnings must say "possibly/suspected", never "definitely".
+      add({ category: "Threat intel", label: "Possibly unsafe (Google Safe Browsing)", detail: `Google Safe Browsing reports this site as suspected ${threat.threats.join(", ").toLowerCase().replace(/_/g, " ")}. Advisory provided by Google.`, severity: "bad", points: -100 });
     } else {
       add({ category: "Threat intel", label: "Not on Google's threat list", detail: "No known malware or phishing reports.", severity: "good", points: 0 });
     }
