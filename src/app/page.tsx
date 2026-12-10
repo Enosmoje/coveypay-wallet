@@ -76,15 +76,15 @@ export default function Landing() {
         {/* 3 pillars */}
         <section className="mx-auto grid max-w-6xl gap-4 px-4 py-14 md:grid-cols-3">
           {[
-            { icon: Wallet, t: "Hold ZAR, shop globally", d: "Top up with PayShap or Instant EFT. Spend in rands or US dollars with live exchange rates and a flat 2% FX fee shown upfront." },
-            { icon: ScanSearch, t: "Scam Shield scans stores", d: "Domain age, look-alike brand names, Google threat lists and a storefront audit give every shop a trust score before you pay." },
-            { icon: Flame, t: "Burnable cards for risky sites", d: "Not sure about a store? Use a single-use card with a strict cap. After one payment it burns and can never be charged again." },
-          ].map(({ icon: Icon, t, d }) => (
+            { icon: Wallet, tint: "bg-emerald-50 text-emerald-700", t: "Hold ZAR, shop globally", d: "Top up with PayShap or Instant EFT. Spend in rands or US dollars with live exchange rates and a flat 2% FX fee shown upfront." },
+            { icon: ScanSearch, tint: "bg-violet-50 text-violet-700", t: "Scam Shield scans stores", d: "Domain age, look-alike brand names, Google threat lists and a storefront audit give every shop a trust score before you pay." },
+            { icon: Flame, tint: "bg-amber-50 text-amber-700", t: "Burnable cards for risky sites", d: "Not sure about a store? Use a single-use card with a strict cap. After one payment it burns and can never be charged again." },
+          ].map(({ icon: Icon, tint, t, d }) => (
             <div key={t} className="rounded-2xl border border-mist-deep bg-white p-6">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-lagoon-100 text-lagoon-700">
+              <span className={`grid h-11 w-11 place-items-center rounded-xl ${tint}`}>
                 <Icon className="h-5 w-5" />
               </span>
-              <h3 className="mt-4 text-lg font-semibold">{t}</h3>
+              <h2 className="mt-4 text-lg font-semibold">{t}</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{d}</p>
             </div>
           ))}
@@ -110,12 +110,12 @@ export default function Landing() {
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-3">
             {[
-              { icon: Fingerprint, t: "Fingerprint / Face ID", d: "Bank-grade passkeys" },
-              { icon: ScanFace, t: "Live face scan", d: "Random moves beat photos & videos" },
-              { icon: Eye, t: "Eye check", d: "Blink + gaze tracking" },
-            ].map(({ icon: Icon, t, d }) => (
+              { icon: Fingerprint, c: "text-lagoon-300", t: "Fingerprint / Face ID", d: "Bank-grade passkeys" },
+              { icon: ScanFace, c: "text-violet-300", t: "Live face scan", d: "Random moves beat photos & videos" },
+              { icon: Eye, c: "text-sky-300", t: "Eye check", d: "Blink + gaze tracking" },
+            ].map(({ icon: Icon, c, t, d }) => (
               <div key={t} className="weave relative rounded-2xl bg-gradient-to-br from-navy-900 to-navy-700 p-5 text-white">
-                <Icon className="h-7 w-7 text-lagoon-300" strokeWidth={1.5} />
+                <Icon className={`h-7 w-7 ${c}`} strokeWidth={1.5} />
                 <p className="mt-3 font-semibold">{t}</p>
                 <p className="text-sm text-silver-300">{d}</p>
               </div>

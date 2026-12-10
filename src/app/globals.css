@@ -18,9 +18,9 @@
   --color-navy-500: #b1bbdb;
 
   /* turquoise threads, muted */
-  --color-lagoon-700: #2b6f7c;
-  --color-lagoon-600: #34828f;
-  --color-lagoon-500: #3f95a2;
+  --color-lagoon-700: #225f69;
+  --color-lagoon-600: #286f7b;
+  --color-lagoon-500: #2f7f8c; /* white text on it: 4.7:1 */
   --color-lagoon-400: #67aeb8;
   --color-lagoon-300: #9ccbd1;
   --color-lagoon-100: #dcedef;
@@ -30,6 +30,13 @@
   --color-silver-200: #e2e0d7;
   --color-silver-300: #cbc8bc;
   --color-silver-400: #aeab9e;
+
+  /* Muted text greys, darkened so small text passes WCAG AA (4.5:1) on white AND on the light blue backgrounds. */
+  --color-slate-400: #55657c;
+  --color-slate-500: #4b5a70;
+
+  /* Green used for "safe/approved" buttons and amounts: one step darker for white-text contrast. */
+  --color-emerald-600: #00845c;
 
   /* light blue page background */
   --color-mist: #eaf2fa;
@@ -51,4 +58,23 @@
   background-image:
     repeating-linear-gradient(90deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 5px),
     repeating-linear-gradient(0deg, rgb(255 255 255 / 0.015) 0 1px, transparent 1px 4px);
+}
+
+/* Respect "reduce motion" (vestibular disorders, screen-reader users). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* "Larger text" accessibility setting (Security → Accessibility). */
+html.cp-large-text { font-size: 112.5%; }
+
+/* Always-visible keyboard focus. */
+:where(a, button, input, select, textarea, [role="tab"], [role="switch"], summary):focus-visible {
+  outline: 3px solid #1ba1b5;
+  outline-offset: 2px;
 }

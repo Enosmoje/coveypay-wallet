@@ -21,7 +21,15 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en-ZA">
+    <html lang="en-ZA" suppressHydrationWarning>
+      <head>
+        {/* Apply the "Larger text" setting before the first paint (no flash). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem("cp_large_text")==="1")document.documentElement.classList.add("cp-large-text")}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="min-h-dvh bg-mist text-slate-900 antialiased">
         {children}
         <ServiceWorker />

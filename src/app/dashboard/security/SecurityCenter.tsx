@@ -10,6 +10,7 @@ import { PaymentSettings } from "@/components/wallet/PaymentSettings";
 import { AccountCard } from "@/components/wallet/AccountCard";
 import { InstallCard } from "@/components/app/InstallCard";
 import { NotificationSettings } from "@/components/app/NotificationSettings";
+import { AccessibilitySettings } from "@/components/app/AccessibilitySettings";
 
 type Factor = { lastAt: number | null; fresh: boolean };
 type Status = {
@@ -19,9 +20,9 @@ type Status = {
 };
 
 const TABS = [
-  { id: "passkey", label: "Fingerprint", icon: Fingerprint },
-  { id: "face", label: "Face scan", icon: ScanFace },
-  { id: "eye", label: "Eye scan", icon: Eye },
+  { id: "passkey", label: "Fingerprint", icon: Fingerprint, color: "text-lagoon-700", on: "text-lagoon-300" },
+  { id: "face", label: "Face scan", icon: ScanFace, color: "text-violet-700", on: "text-violet-300" },
+  { id: "eye", label: "Eye scan", icon: Eye, color: "text-sky-700", on: "text-sky-300" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -65,9 +66,9 @@ export function SecurityCenter() {
             const f = status?.factors[t.id];
             return (
               <div key={t.id} className="rounded-lg bg-white/5 p-2 text-center">
-                <t.icon className={cn("mx-auto h-5 w-5", f?.fresh ? "text-emerald-400" : "text-slate-500")} />
-                <p className="mt-1 text-[11px] text-slate-300">{t.label}</p>
-                <p className={cn("text-[10px]", f?.fresh ? "text-emerald-400" : "text-slate-500")}>
+                <t.icon className={cn("mx-auto h-5 w-5", f?.fresh ? t.on : "text-white/50")} aria-hidden />
+                <p className="mt-1 text-[11px] text-white/90">{t.label}</p>
+                <p className={cn("text-[10px]", f?.fresh ? "text-emerald-200" : "text-white/70")}>
                   {f?.fresh ? "Verified" : f?.lastAt ? "Expired" : "Not done"}
                 </p>
               </div>
@@ -91,7 +92,7 @@ export function SecurityCenter() {
               tab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500",
             )}
           >
-            <t.icon className="h-4 w-4" /> {t.label}
+            <t.icon className={cn("h-4 w-4", t.color)} /> {t.label}
           </button>
         ))}
       </nav>
@@ -123,6 +124,8 @@ export function SecurityCenter() {
       <PaymentSettings />
 
       <InstallCard />
+
+      <AccessibilitySettings />
 
       <AccountCard />
 

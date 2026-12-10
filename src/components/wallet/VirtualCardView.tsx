@@ -27,7 +27,8 @@ export function VirtualCardView({
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${card.label} ending ${card.panLast4}`}
+      aria-pressed={selected}
+      data-card={`${card.label} ${card.panLast4}`}
       className={cn(
         "relative block aspect-[1.586] w-full overflow-hidden rounded-2xl p-5 text-left text-white shadow-xl transition",
         single
@@ -60,7 +61,10 @@ export function VirtualCardView({
         </div>
 
         <div>
-          <p className="font-mono text-lg tracking-widest tabular-nums sm:text-xl">{pan}</p>
+          <p className="font-mono text-lg tracking-widest tabular-nums sm:text-xl">
+            <span aria-hidden={!revealed}>{pan}</span>
+            {!revealed && <span className="sr-only">card ending {card.panLast4}</span>}
+          </p>
           <div className="mt-2 flex items-end justify-between text-xs">
             <div>
               <p className="text-[10px] uppercase text-white/60">Card holder</p>

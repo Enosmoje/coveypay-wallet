@@ -48,14 +48,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh md:pl-64">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2 focus:font-medium focus:text-navy-900 focus:shadow-lg"
+      >
+        Skip to content
+      </a>
       {/* Desktop sidebar */}
       <aside className="weave fixed inset-y-0 left-0 hidden w-64 flex-col bg-gradient-to-b from-navy-900 to-navy-950 px-4 py-5 md:flex">
         <Logo href="/dashboard" dark />
-        <nav className="mt-8 space-y-1">
+        <nav className="mt-8 space-y-1" aria-label="Main">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
+              aria-current={active(href) ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium",
                 active(href) ? "bg-lagoon-500/20 text-white ring-1 ring-lagoon-400/30" : "text-silver-300 hover:bg-white/5 hover:text-white",
@@ -116,19 +123,22 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <main className="mx-auto max-w-5xl px-4 pb-28 pt-5 md:pb-10">{children}</main>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 pb-28 pt-5 outline-none md:pb-10">
+        {children}
+      </main>
 
       <footer className="hidden px-4 pb-6 md:block">
         <Disclaimer />
       </footer>
 
       {/* Mobile bottom nav */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label="Main (bottom)" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <div className="grid grid-cols-6">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
+              aria-current={active(href) ? "page" : undefined}
               className={cn(
                 "flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium leading-tight",
                 active(href) ? "text-navy-700" : "text-slate-500",

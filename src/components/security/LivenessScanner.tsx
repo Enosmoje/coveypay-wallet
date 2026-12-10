@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Camera, CheckCircle2, Eye, Loader2, RotateCcw, ScanFace, XCircle } from "lucide-react";
 import { useFaceTracking } from "@/lib/vision/useFaceTracking";
 import { framingIssue, StepTracker, type FaceSignals } from "@/lib/vision/signals";
@@ -13,6 +13,8 @@ import {
 } from "@/lib/security/liveness";
 import { ScanViewfinder, coverTransform } from "./ScanViewfinder";
 import { cn } from "@/lib/cn";
+import { buzz, getPref, setPref, speak } from "@/lib/a11y";
+import { Volume2, VolumeX } from "lucide-react";
 
 type Phase = "intro" | "starting" | "calibrating" | "challenge" | "submitting" | "passed" | "failed";
 
@@ -42,6 +44,8 @@ export function LivenessScanner({
   const [reasons, setReasons] = useState<string[]>([]);
   const [readout, setReadout] = useState<{ yaw: number; gaze: number; blink: number; mouth: number } | null>(null);
   const [showReadout, setShowReadout] = useState(false);
+  const [voice, setVoice] = useState(false);
+  useEffect(() => setVoice(getPref("voice")), []);
 
   const onFrameRef = useRef<(s: FaceSignals, v: HTMLVideoElement) => void>(() => {});
   const tracking = useFaceTracking(useCallback((s: FaceSignals, v: HTMLVideoElement) => onFrameRef.current(s, v), []));
@@ -181,6 +185,23 @@ export function LivenessScanner({
 
   const steps = challengeRef.current?.steps ?? [];
   const current: LivenessStep | undefined = steps[stepIdx];
+
+  // Spoken guidance (for blind / low-vision users; screen readers also read the live region below).
+  useEffect(() => {
+    if (phase === "calibrating") speak("Hold your phone at arm's length and look straight at the camera.");
+    if (phase === "passed") speak(kind === "face" ? "Face verified." : "Eyes verified.");
+    if (phase === "failed") speak(`Check failed. ${reasons[0] ?? ""}`);
+  }, [phase, kind, reasons]);
+  useEffect(() => {
+    if (phase === "challenge" && current) {
+      if (stepIdx > 0) buzz(40);
+      speak(`Step ${stepIdx + 1} of ${steps.length}. ${STEP_COPY[current].title}. ${STEP_COPY[current].hint}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, stepIdx]);
+  useEffect(() => {
+    if (hint && (phase === "challenge" || phase === "calibrating")) speak(hint);
+  }, [hint, phase]);
   const progress =
     phase === "passed" ? 1 : phase === "challenge" || phase === "submitting" ? (stepIdx + (phase === "submitting" ? 1 : 0)) / Math.max(1, steps.length) : 0;
   const tone =
@@ -269,8 +290,20 @@ export function LivenessScanner({
         </button>
       )}
 
-      <div className="text-center">
-        <button onClick={() => setShowReadout((v) => !v)} className="text-xs text-slate-400 underline">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center">
+        <button
+          onClick={() => {
+            const on = !voice;
+            setVoice(on);
+            setPref("voice", on);
+            speak(on ? "Spoken guidance on." : "Spoken guidance off.", { force: true });
+          }}
+          aria-pressed={voice}
+          className="flex items-center gap-1 text-xs font-medium text-lagoon-700 underline"
+        >
+          {voice ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />} Spoken guidance {voice ? "on" : "off"}
+        </button>
+        <button onClick={() => setShowReadout((v) => !v)} className="text-xs text-slate-500 underline">
           {showReadout ? "Hide" : "Show"} sensor readout
         </button>
         {showReadout && readout && (

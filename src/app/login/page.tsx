@@ -82,7 +82,10 @@ function Login() {
       <main className="flex flex-1 items-start justify-center px-4 py-10">
         <div className="w-full max-w-sm space-y-5 rounded-3xl border border-mist-deep bg-white p-6 shadow-sm">
           {!sb ? (
-            <p className="text-sm text-slate-600">Accounts aren&apos;t switched on for this site yet. You can still use the demo wallet.</p>
+            <>
+              <h1 className="text-xl font-semibold">Sign in</h1>
+              <p className="text-sm text-slate-600">Accounts aren&apos;t switched on for this site yet. You can still use the demo wallet.</p>
+            </>
           ) : checkEmail ? (
             <div className="space-y-3 py-4 text-center">
               <MailCheck className="mx-auto h-12 w-12 text-lagoon-600" />

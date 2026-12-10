@@ -24,15 +24,16 @@ export default function WalletHome() {
   const activeCards = cards.filter((x) => x.status !== "BURNED").length;
 
   const actions = [
-    { label: "Add ZAR", icon: Plus, onClick: () => setTopUp(true) },
-    { label: "Pay in store", icon: QrCode, href: "/dashboard/pay" },
-    { label: "Test purchase", icon: ShoppingCart, onClick: () => setCheckoutOpen(true) },
-    { label: "Burnable card", icon: Flame, href: "/dashboard/cards?new=single" },
-    { label: "Scan a store", icon: ScanSearch, href: "/dashboard/scanner" },
+    { label: "Add ZAR", icon: Plus, onClick: () => setTopUp(true), tint: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+    { label: "Pay in store", icon: QrCode, href: "/dashboard/pay", tint: "bg-lagoon-100 text-lagoon-700 ring-lagoon-300" },
+    { label: "Test purchase", icon: ShoppingCart, onClick: () => setCheckoutOpen(true), tint: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
+    { label: "Burnable card", icon: Flame, href: "/dashboard/cards?new=single", tint: "bg-amber-50 text-amber-700 ring-amber-200" },
+    { label: "Scan a store", icon: ScanSearch, href: "/dashboard/scanner", tint: "bg-violet-50 text-violet-700 ring-violet-200" },
   ];
 
   return (
     <div className="space-y-5">
+      <h1 className="sr-only">Wallet</h1>
       <section className="relative overflow-hidden rounded-3xl weave bg-gradient-to-br from-navy-900 via-navy-800 to-lagoon-700 p-5 text-white shadow-lg sm:p-6">
         <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-lagoon-400/25 blur-3xl" />
         <p className="text-sm text-silver-200">Available balance</p>
@@ -70,7 +71,7 @@ export default function WalletHome() {
         {actions.map((a) => {
           const inner = (
             <>
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-navy-700 shadow-sm ring-1 ring-mist-deep">
+              <span className={`grid h-12 w-12 place-items-center rounded-2xl shadow-sm ring-1 ${a.tint}`}>
                 <a.icon className="h-5 w-5" />
               </span>
               <span className="text-center text-[11px] font-medium leading-tight text-slate-700">{a.label}</span>

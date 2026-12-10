@@ -120,7 +120,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            role="status"
+            role={t.tone === "err" ? "alert" : "status"}
             className={cn(
               "pointer-events-auto flex max-w-sm items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg",
               t.tone === "ok" ? "bg-slate-900 text-white" : "bg-rose-600 text-white",

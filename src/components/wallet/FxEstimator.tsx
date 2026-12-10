@@ -34,7 +34,7 @@ export function FxEstimator({ fx }: { fx: FxQuote | undefined }) {
           </div>
         </div>
         <div className="rounded-xl bg-navy-800 p-3 text-white">
-          <p className="text-xs text-slate-400">You&apos;ll pay</p>
+          <p className="text-xs text-white/85">You&apos;ll pay</p>
           <p className="text-2xl font-semibold tabular-nums">{q ? centsToZar(q.totalZarCents) : "-"}</p>
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDownLeft, Flame, Globe2, ShieldAlert, ShoppingBag, Store, XCircle } from "lucide-react";
+import { Flame, Globe2, ShieldAlert, Store, XCircle } from "lucide-react";
+import { categoryStyle } from "@/lib/categoryStyle";
 import { Badge, Card } from "@/components/ui";
 import { centsToUsd, centsToZar } from "@/lib/money";
 import type { LedgerEntry, PublicCard } from "@/lib/wallet/types";
@@ -34,13 +35,14 @@ export function TransactionFeed({ ledger, cards, limit }: { ledger: LedgerEntry[
         const declined = e.status === "DECLINED";
         const usd = e.originalCurrency === "USD";
         const inStore = e.channel === "IN_STORE";
-        const Icon = isDeposit ? ArrowDownLeft : declined ? XCircle : usd ? Globe2 : inStore ? Store : ShoppingBag;
+        const style = categoryStyle(isDeposit ? "Top-up" : e.category);
+        const Icon = declined ? XCircle : style.icon;
         return (
           <div key={e.id} className="flex gap-3 px-5 py-3.5">
             <span
               className={cn(
                 "mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full",
-                isDeposit ? "bg-emerald-50 text-emerald-600" : declined ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600",
+                declined ? "bg-rose-50 text-rose-700" : `${style.bg} ${style.fg}`,
               )}
             >
               <Icon className="h-5 w-5" />
@@ -51,7 +53,7 @@ export function TransactionFeed({ ledger, cards, limit }: { ledger: LedgerEntry[
                 <p
                   className={cn(
                     "shrink-0 font-semibold tabular-nums",
-                    isDeposit ? "text-emerald-600" : declined ? "text-slate-400 line-through" : "text-slate-900",
+                    isDeposit ? "text-emerald-700" : declined ? "text-slate-400 line-through" : "text-slate-900",
                   )}
                 >
                   {isDeposit ? "+" : "-"}
@@ -62,6 +64,22 @@ export function TransactionFeed({ ledger, cards, limit }: { ledger: LedgerEntry[
                 <span>{when(e.createdAt)}</span>
                 <span>·</span>
                 <span>{e.category}</span>
+                {usd && (
+                  <>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <Globe2 className="h-3 w-3" /> USD
+                    </span>
+                  </>
+                )}
+                {inStore && (
+                  <>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <Store className="h-3 w-3" /> In store
+                    </span>
+                  </>
+                )}
                 {cardName(e.cardId) && (
                   <>
                     <span>·</span>
