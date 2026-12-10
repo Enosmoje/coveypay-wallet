@@ -1,6 +1,7 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
 import type {
+  Channel,
   CardNetwork,
   CardType,
   Currency,
@@ -181,9 +182,12 @@ export type PurchaseInput = {
   merchantUrl?: string | null;
   currency: Currency;
   amountCents: number;
+  channel?: Channel;
 };
 
 export type PurchaseContext = {
+  /** Record a decline with this reason without checking anything (e.g. the user said no). */
+  forceDecline?: string;
   rateMicro: number;
   /** A fingerprint / face check passed in the last few minutes. */
   stepUpFresh: boolean;
@@ -239,6 +243,8 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
   if (amount > 1_000_000_00) throw new WalletError("That amount is too large for this demo.");
   const card = state.cards.find((c) => c.id === input.cardId);
   if (!card) throw new WalletError("Choose a card.");
+  const channel: Channel = input.channel ?? "ONLINE";
+  if (channel === "IN_STORE" && input.currency !== "ZAR") throw new WalletError("In-store payments are in rand.");
 
   const isUsd = input.currency === "USD";
   const q = isUsd ? quoteUsd(amount, ctx.rateMicro) : { baseZarCents: amount, feeZarCents: 0, totalZarCents: amount };
@@ -250,7 +256,8 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
     type: "PURCHASE",
     merchantName,
     merchantUrl: input.merchantUrl || null,
-    category: categorize(merchantName),
+    category: channel === "IN_STORE" ? "In-store" : categorize(merchantName),
+    channel,
     originalCurrency: input.currency,
     originalAmountCents: amount,
     fxRate: isUsd ? microToRateString(ctx.rateMicro) : null,
@@ -264,6 +271,8 @@ export function purchase(stateIn: WalletState, input: PurchaseInput, ctx: Purcha
     const entry: LedgerEntry = { ...base, status: "DECLINED", declineReason: reason };
     return { kind: "declined", entry, state: { ...state, ledger: [entry, ...state.ledger] } };
   };
+
+  if (ctx.forceDecline) return decline(ctx.forceDecline);
 
   // Card rules, in the order a real issuer would check them.
   if (card.status === "BURNED") return decline("Card already burned (single-use)");
@@ -389,4 +398,23 @@ export function seedState(ownerName: string): WalletState {
     cards: [{ ...main, spentMonthCents: spent }],
     ledger: [...purchases, topUp],
   };
+}
+
+// ---------- settings & one-time request IDs ----------
+
+export function getSettings(state: WalletState) {
+  return { confirmOnline: state.wallet.settings?.confirmOnline ?? true };
+}
+
+export function updateSettings(state: WalletState, patch: { confirmOnline?: boolean }): WalletState {
+  const settings = { ...getSettings(state) };
+  if (typeof patch.confirmOnline === "boolean") settings.confirmOnline = patch.confirmOnline;
+  return { ...state, wallet: { ...state.wallet, settings } };
+}
+
+export const isRequestUsed = (state: WalletState, id: string) => (state.wallet.usedRequestIds ?? []).includes(id);
+
+export function markRequestUsed(state: WalletState, id: string): WalletState {
+  const used = [...(state.wallet.usedRequestIds ?? []), id].slice(-20);
+  return { ...state, wallet: { ...state.wallet, usedRequestIds: used } };
 }

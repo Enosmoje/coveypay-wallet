@@ -7,7 +7,8 @@ export const SARB_SDA_YEAR_CENTS = 2_000_000_00;
 /** Payments at or above this need a fresh fingerprint / face check. */
 export const STEP_UP_ZAR_CENTS = 2_000_00;
 export const TOPUP_MIN_CENTS = 10_00;
-export const TOPUP_MAX_CENTS = 50_000_00;
+/** Largest single top-up: R2 million (matches the SARB annual allowance). */
+export const TOPUP_MAX_CENTS = 2_000_000_00;
 export const SINGLE_USE_MAX_CENTS = 20_000_00;
 export const STANDARD_LIMIT_MAX_CENTS = 100_000_00;
 export const MAX_ACTIVE_CARDS = 6;

@@ -8,10 +8,27 @@ export type WalletSnapshot = {
   ledger: LedgerEntry[];
   fx: FxQuote;
   security: { fresh: boolean; hasPasskeys: boolean };
+  settings: { confirmOnline: boolean };
+};
+
+/** "Approve this purchase?" request, 3-D Secure style. */
+export type PurchaseConfirm = {
+  token: string;
+  expiresInSec: number;
+  merchantName: string;
+  merchantUrl: string | null;
+  currency: "ZAR" | "USD";
+  amountCents: number;
+  totalZarCents: number;
+  feeZarCents: number;
+  rate: string | null;
+  card: { label: string; panLast4: string; cardType: "STANDARD" | "SINGLE_USE" };
+  stepUpReasons: string[];
 };
 
 export type PurchaseResponse =
   | ({ outcome: "approved" | "declined"; entry: LedgerEntry; scan: ScanResult | null } & WalletSnapshot)
-  | { outcome: "step_up"; reasons: string[]; totalZarCents: number; scan: ScanResult | null };
+  | { outcome: "step_up"; reasons: string[]; totalZarCents: number; scan: ScanResult | null }
+  | { outcome: "confirm"; confirm: PurchaseConfirm; scan: ScanResult | null };
 
 export type { ScanResult };

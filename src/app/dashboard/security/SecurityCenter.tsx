@@ -6,6 +6,7 @@ import { PasskeyPanel } from "@/components/security/PasskeyPanel";
 import { LivenessScanner } from "@/components/security/LivenessScanner";
 import { IrisScanDemo } from "@/components/security/IrisScanDemo";
 import { cn } from "@/lib/cn";
+import { PaymentSettings } from "@/components/wallet/PaymentSettings";
 
 type Factor = { lastAt: number | null; fresh: boolean };
 type Status = {
@@ -49,7 +50,7 @@ export function SecurityCenter() {
         </p>
       </header>
 
-      <section className="rounded-2xl bg-slate-900 p-4 text-white">
+      <section className="weave relative rounded-2xl bg-gradient-to-br from-navy-900 to-navy-700 p-4 text-white">
         <div className="flex items-center justify-between">
           <span className="text-sm text-slate-300">Verification level</span>
           <span className="flex items-center gap-1 text-sm font-medium">
@@ -75,7 +76,7 @@ export function SecurityCenter() {
         </p>
       </section>
 
-      <nav className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" role="tablist">
+      <nav className="grid grid-cols-3 gap-1 rounded-xl bg-mist-deep p-1" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -92,7 +93,7 @@ export function SecurityCenter() {
         ))}
       </nav>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="rounded-2xl border border-mist-deep bg-white p-4 shadow-sm">
         {tab === "passkey" && <PasskeyPanel passkeys={status?.passkeys ?? []} onChange={refresh} />}
         {tab === "face" && <LivenessScanner key="face" kind="face" onPassed={refresh} />}
         {tab === "eye" && (
@@ -114,7 +115,9 @@ export function SecurityCenter() {
         )}
       </section>
 
-      <details className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+      <PaymentSettings />
+
+      <details className="rounded-xl bg-white/60 p-3 text-xs text-slate-600">
         <summary className="cursor-pointer font-medium text-slate-700">How does this work?</summary>
         <ul className="mt-2 list-disc space-y-1 pl-4">
           <li>

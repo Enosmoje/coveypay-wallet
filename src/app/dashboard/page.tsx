@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Flame, Globe2, Plus, ScanSearch, ShoppingCart } from "lucide-react";
+import { Flame, Globe2, Plus, QrCode, ScanSearch, ShoppingCart } from "lucide-react";
 import { Card } from "@/components/ui";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { TopUpDialog } from "@/components/wallet/TopUpDialog";
@@ -23,6 +23,7 @@ export default function WalletHome() {
 
   const actions = [
     { label: "Add ZAR", icon: Plus, onClick: () => setTopUp(true) },
+    { label: "Pay in store", icon: QrCode, href: "/dashboard/pay" },
     { label: "Test purchase", icon: ShoppingCart, onClick: () => setCheckoutOpen(true) },
     { label: "Burnable card", icon: Flame, href: "/dashboard/cards?new=single" },
     { label: "Scan a store", icon: ScanSearch, href: "/dashboard/scanner" },
@@ -30,9 +31,9 @@ export default function WalletHome() {
 
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 p-5 text-white shadow-lg sm:p-6">
-        <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-500/20 blur-3xl" />
-        <p className="text-sm text-slate-300">Available balance</p>
+      <section className="relative overflow-hidden rounded-3xl weave bg-gradient-to-br from-navy-900 via-navy-800 to-lagoon-700 p-5 text-white shadow-lg sm:p-6">
+        <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-lagoon-400/25 blur-3xl" />
+        <p className="text-sm text-silver-200">Available balance</p>
         <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{centsToZar(wallet.balanceZarCents)}</p>
         <p className="mt-1 text-xs text-slate-400">ZAR wallet · {activeCards} active card{activeCards === 1 ? "" : "s"}</p>
 
@@ -55,7 +56,7 @@ export default function WalletHome() {
             <span className="tabular-nums text-slate-400">{sdaPct.toFixed(sdaPct < 1 ? 2 : 0)}%</span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.max(sdaPct, 0.8)}%` }} />
+            <div className="h-full rounded-full bg-lagoon-400" style={{ width: `${Math.max(sdaPct, 0.8)}%` }} />
           </div>
           <p className="mt-1.5 text-xs tabular-nums text-slate-400">
             {centsToZar(c.crossBorderYearCents)} / {centsToZar(SARB_SDA_YEAR_CENTS)} single discretionary allowance
@@ -63,14 +64,14 @@ export default function WalletHome() {
         </div>
       </section>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-5 gap-1.5">
         {actions.map((a) => {
           const inner = (
             <>
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-800 shadow-sm ring-1 ring-slate-200">
+              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-navy-700 shadow-sm ring-1 ring-mist-deep">
                 <a.icon className="h-5 w-5" />
               </span>
-              <span className="text-center text-xs font-medium text-slate-700">{a.label}</span>
+              <span className="text-center text-[11px] font-medium leading-tight text-slate-700">{a.label}</span>
             </>
           );
           return a.href ? (

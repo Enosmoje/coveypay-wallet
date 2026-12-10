@@ -33,7 +33,7 @@ export function FxEstimator({ fx }: { fx: FxQuote | undefined }) {
             <Input id="fx-usd" inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} className="pl-7 text-lg font-semibold" />
           </div>
         </div>
-        <div className="rounded-xl bg-slate-900 p-3 text-white">
+        <div className="rounded-xl bg-navy-800 p-3 text-white">
           <p className="text-xs text-slate-400">You&apos;ll pay</p>
           <p className="text-2xl font-semibold tabular-nums">{q ? centsToZar(q.totalZarCents) : "-"}</p>
         </div>

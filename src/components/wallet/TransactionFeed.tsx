@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, Flame, Globe2, ShieldAlert, ShoppingBag, XCircle } from "lucide-react";
+import { ArrowDownLeft, Flame, Globe2, ShieldAlert, ShoppingBag, Store, XCircle } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { centsToUsd, centsToZar } from "@/lib/money";
 import type { LedgerEntry, PublicCard } from "@/lib/wallet/types";
@@ -33,7 +33,8 @@ export function TransactionFeed({ ledger, cards, limit }: { ledger: LedgerEntry[
         const isDeposit = e.type === "DEPOSIT";
         const declined = e.status === "DECLINED";
         const usd = e.originalCurrency === "USD";
-        const Icon = isDeposit ? ArrowDownLeft : declined ? XCircle : usd ? Globe2 : ShoppingBag;
+        const inStore = e.channel === "IN_STORE";
+        const Icon = isDeposit ? ArrowDownLeft : declined ? XCircle : usd ? Globe2 : inStore ? Store : ShoppingBag;
         return (
           <div key={e.id} className="flex gap-3 px-5 py-3.5">
             <span

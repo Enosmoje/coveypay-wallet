@@ -67,3 +67,12 @@ export function verifyPacked<T>(token: string | undefined | null): T | null {
     return null;
   }
 }
+
+/** Short human-readable code tied to an ID (e.g. a till receipt). Can't be guessed without the secret. */
+export function shortCode(id: string, length = 6): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
+  const mac = createHmac("sha256", secret()).update(`code:${id}`).digest();
+  let out = "";
+  for (let i = 0; i < length; i++) out += alphabet[mac[i] % alphabet.length];
+  return out;
+}

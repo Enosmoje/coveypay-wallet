@@ -1,6 +1,54 @@
 @import "tailwindcss";
 
+/*
+ * CoveyPay palette, taken from the woven fabric photo (royal blue, navy,
+ * turquoise threads on a silver ground) and toned down for a calm, trusted feel.
+ * Semantic colours stay as the spec says: emerald = safe, amber = caution, rose = blocked.
+ */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* navy / royal blue threads */
+  --color-navy-950: #161e38;
+  --color-navy-900: #1d2747;
+  --color-navy-800: #26335c;
+  --color-navy-700: #324274;
+  --color-navy-600: #43558f;
+  --color-navy-500: #5a6ca6;
+
+  /* turquoise threads, muted */
+  --color-lagoon-700: #2b6f7c;
+  --color-lagoon-600: #34828f;
+  --color-lagoon-500: #3f95a2;
+  --color-lagoon-400: #67aeb8;
+  --color-lagoon-300: #9ccbd1;
+  --color-lagoon-100: #dcedef;
+
+  /* silver ground */
+  --color-silver-100: #f1f0eb;
+  --color-silver-200: #e2e0d7;
+  --color-silver-300: #cbc8bc;
+  --color-silver-400: #aeab9e;
+
+  /* light blue page background */
+  --color-mist: #eaf2fa;
+  --color-mist-deep: #dce9f6;
+}
+
+/* Subtle woven texture for the dark headers (pure CSS, no image).
+   Drawn on a ::before layer so it sits on top of the gradient, under the content. */
+.weave {
+  isolation: isolate;
+}
+.weave::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.015) 0 1px, transparent 1px 4px);
 }

@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 export function Logo({ href = "/", dark = false }: { href?: string; dark?: boolean }) {
   return (
     <Link href={href} className={cn("flex items-center gap-2 font-semibold", dark ? "text-white" : "text-slate-900")}>
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-500 text-slate-950">
+      <span className="grid h-8 w-8 place-items-center rounded-lg bg-lagoon-500 text-white">
         <ShieldCheck className="h-4.5 w-4.5" />
       </span>
       CoveyPay

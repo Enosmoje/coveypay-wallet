@@ -1,33 +1,65 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createCard, deposit, purchase, updateCard, WalletError } from "@/lib/wallet/engine";
+import {
+  createCard,
+  deposit,
+  getSettings,
+  isRequestUsed,
+  markRequestUsed,
+  purchase,
+  updateCard,
+  updateSettings,
+  WalletError,
+  type PurchaseInput,
+} from "@/lib/wallet/engine";
 import { loadState, resetState, saveState, toPublic } from "@/lib/wallet/store";
 import { getUsdZar } from "@/lib/fx";
 import { stepUpStatus } from "@/lib/security/stepUp";
+import { getOrCreateUser } from "@/lib/security/session";
+import { randomId, shortCode, sign, verify } from "@/lib/security/signed";
 import { scanStore } from "@/lib/scam/scan";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
+import { markPosPaid, readPosRequest } from "@/lib/pos";
+import { quoteUsd } from "@/lib/wallet/rules";
 import type { WalletState } from "@/lib/wallet/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+/** How long an "Approve this purchase?" request stays valid. The FX rate is locked for this long. */
+const CONFIRM_TTL_SEC = 120;
+
+type ConfirmToken = {
+  jti: string;
+  uid: string;
+  cardId: string;
+  merchantName: string;
+  merchantUrl: string | null;
+  currency: "ZAR" | "USD";
+  amountCents: number;
+  rateMicro: number;
+};
+
 async function snapshot(state: WalletState) {
   const [fx, security] = await Promise.all([getUsdZar(), stepUpStatus()]);
-  return { ...toPublic(state), fx, security };
+  return { ...toPublic(state), fx, security, settings: getSettings(state) };
 }
 
-/** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status */
+/** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status, settings */
 export async function GET() {
   return NextResponse.json(await snapshot(await loadState()));
 }
 
 /**
  * POST /api/wallet { action, ... }
- *   topup     { method, amountCents }
- *   createCard{ cardType, label?, limitCents, lockedDomain? }
- *   updateCard{ cardId, frozen?, internationalEnabled?, limitCents?, label? }
- *   reveal    { cardId }                      -> needs a fresh fingerprint/face check
- *   purchase  { cardId, merchantName, merchantUrl?, currency, amountCents }
+ *   topup         { method, amountCents }
+ *   createCard    { cardType, label?, limitCents, lockedDomain? }
+ *   updateCard    { cardId, frozen?, internationalEnabled?, limitCents?, label? }
+ *   settings      { confirmOnline }
+ *   reveal        { cardId }                      -> needs a fresh fingerprint/face check
+ *   purchase      { cardId, merchantName, merchantUrl?, currency, amountCents, confirmToken? }
+ *   rejectPurchase{ confirmToken }                -> user tapped "Decline" on the confirmation
+ *   payInStore    { requestToken, cardId }        -> pay a till's QR payment request
  *   reset
  */
 export async function POST(req: NextRequest) {
@@ -67,6 +99,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, ...(await snapshot(state)) });
       }
 
+      case "settings": {
+        state = updateSettings(state, { confirmOnline: typeof body.confirmOnline === "boolean" ? body.confirmOnline : undefined });
+        await saveState(state);
+        return NextResponse.json({ ok: true, ...(await snapshot(state)) });
+      }
+
       case "reveal": {
         const card = state.cards.find((c) => c.id === body.cardId);
         if (!card) throw new WalletError("Card not found.");
@@ -77,37 +115,45 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ pan: card.simulatedPan, cvv: card.simulatedCvv, expiry: card.expiry });
       }
 
-      case "purchase": {
-        const merchantUrl = typeof body.merchantUrl === "string" && body.merchantUrl.trim() ? body.merchantUrl.trim() : null;
-        let scan = null;
-        if (merchantUrl) {
-          try {
-            scan = await scanStore(merchantUrl);
-          } catch (e) {
-            throw new WalletError(`Store link: ${(e as Error).message}`);
-          }
-        }
-        const [fx, su] = await Promise.all([getUsdZar(), stepUpStatus()]);
+      case "purchase":
+        return await onlinePurchase(state, body);
+
+      case "rejectPurchase": {
+        const user = await getOrCreateUser();
+        const t = verify<ConfirmToken>(body.confirmToken);
+        if (!t || t.uid !== user.id) throw new WalletError("This request has already expired.");
+        if (isRequestUsed(state, t.jti)) throw new WalletError("This request was already answered.");
+        const out = purchase(state, toInput(t), {
+          rateMicro: t.rateMicro,
+          stepUpFresh: true,
+          forceDecline: "You declined this payment",
+        });
+        if (out.kind !== "declined") throw new WalletError("Couldn't record the decline.");
+        state = markRequestUsed(out.state, t.jti);
+        await saveState(state);
+        return NextResponse.json({ outcome: "declined", entry: out.entry, scan: null, ...(await snapshot(state)) });
+      }
+
+      case "payInStore": {
+        const pos = readPosRequest(String(body.requestToken ?? ""));
+        if (!pos) throw new WalletError("This till code has expired. Ask the cashier for a new one.");
+        if (isRequestUsed(state, pos.jti)) throw new WalletError("You've already paid this one.");
+        const su = await stepUpStatus();
         const out = purchase(
           state,
-          {
-            cardId: String(body.cardId),
-            merchantName: String(body.merchantName ?? ""),
-            merchantUrl,
-            currency: body.currency === "USD" ? "USD" : "ZAR",
-            amountCents: Number(body.amountCents),
-          },
-          {
-            rateMicro: fx.rateMicro,
-            stepUpFresh: su.fresh,
-            scam: scan ? { verdict: scan.verdict, score: scan.riskScore, domain: scan.domain } : null,
-          },
+          { cardId: String(body.cardId), merchantName: pos.merchant, currency: "ZAR", amountCents: pos.amountCents, channel: "IN_STORE" },
+          { rateMicro: 0, stepUpFresh: su.fresh },
         );
-        if (out.kind === "step_up") {
-          return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents, scan });
+        if (out.kind === "step_up") return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents });
+        let next = out.state;
+        let receipt: string | null = null;
+        if (out.kind === "approved") {
+          next = markRequestUsed(next, pos.jti);
+          receipt = shortCode(pos.jti);
+          markPosPaid(pos.jti);
         }
-        await saveState(out.state);
-        return NextResponse.json({ outcome: out.kind, entry: out.entry, scan, ...(await snapshot(out.state)) });
+        await saveState(next);
+        return NextResponse.json({ outcome: out.kind, entry: out.entry, receipt, ...(await snapshot(next)) });
       }
 
       case "reset": {
@@ -123,4 +169,101 @@ export async function POST(req: NextRequest) {
     console.error("[wallet]", e);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
   }
+}
+
+function toInput(t: ConfirmToken): PurchaseInput {
+  return {
+    cardId: t.cardId,
+    merchantName: t.merchantName,
+    merchantUrl: t.merchantUrl,
+    currency: t.currency,
+    amountCents: t.amountCents,
+    channel: "ONLINE",
+  };
+}
+
+/**
+ * Online card payment, 3-D Secure style:
+ *  1. Rules run first; a decline is recorded straight away.
+ *  2. If confirmations are on, the app gets "Approve this purchase?" with the
+ *     exchange rate locked in a signed token for 2 minutes. Nothing is charged yet.
+ *  3. Approve sends the token back (after fingerprint / face when the payment is risky).
+ */
+async function onlinePurchase(state: WalletState, body: Record<string, unknown>) {
+  const user = await getOrCreateUser();
+  let input: PurchaseInput;
+  let rateMicro: number;
+  let confirmed: ConfirmToken | null = null;
+
+  if (body.confirmToken) {
+    confirmed = verify<ConfirmToken>(String(body.confirmToken));
+    if (!confirmed || confirmed.uid !== user.id) throw new WalletError("The approval request expired. Please try the payment again.");
+    if (isRequestUsed(state, confirmed.jti)) throw new WalletError("This payment was already approved.");
+    input = toInput(confirmed);
+    rateMicro = confirmed.rateMicro; // the rate the user saw and approved
+  } else {
+    const merchantUrl = typeof body.merchantUrl === "string" && body.merchantUrl.trim() ? body.merchantUrl.trim().slice(0, 500) : null;
+    input = {
+      cardId: String(body.cardId),
+      merchantName: String(body.merchantName ?? ""),
+      merchantUrl,
+      currency: body.currency === "USD" ? "USD" : "ZAR",
+      amountCents: Number(body.amountCents),
+      channel: "ONLINE",
+    };
+    rateMicro = (await getUsdZar()).rateMicro;
+  }
+
+  let scan = null;
+  if (input.merchantUrl) {
+    try {
+      scan = await scanStore(input.merchantUrl);
+    } catch (e) {
+      throw new WalletError(`Store link: ${(e as Error).message}`);
+    }
+  }
+  const su = await stepUpStatus();
+  const out = purchase(state, input, {
+    rateMicro,
+    stepUpFresh: su.fresh,
+    scam: scan ? { verdict: scan.verdict, score: scan.riskScore, domain: scan.domain } : null,
+  });
+
+  if (out.kind === "declined") {
+    const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
+    await saveState(next);
+    return NextResponse.json({ outcome: "declined", entry: out.entry, scan, ...(await snapshot(next)) });
+  }
+
+  // Ask the cardholder first.
+  if (!confirmed && getSettings(state).confirmOnline) {
+    const tokenPayload: ConfirmToken = { jti: randomId(12), uid: user.id, ...input, merchantUrl: input.merchantUrl ?? null, currency: input.currency, rateMicro } as ConfirmToken;
+    const card = state.cards.find((c) => c.id === input.cardId)!;
+    const q = input.currency === "USD" ? quoteUsd(input.amountCents, rateMicro) : { totalZarCents: input.amountCents, feeZarCents: 0 };
+    return NextResponse.json({
+      outcome: "confirm",
+      scan,
+      confirm: {
+        token: sign(tokenPayload, CONFIRM_TTL_SEC),
+        expiresInSec: CONFIRM_TTL_SEC,
+        merchantName: input.merchantName.trim(),
+        merchantUrl: input.merchantUrl,
+        currency: input.currency,
+        amountCents: input.amountCents,
+        totalZarCents: q.totalZarCents,
+        feeZarCents: q.feeZarCents,
+        rate: input.currency === "USD" ? (rateMicro / 1_000_000).toFixed(4) : null,
+        card: { label: card.label, panLast4: card.panLast4, cardType: card.cardType },
+        stepUpReasons: out.kind === "step_up" ? out.reasons : [],
+      },
+    });
+  }
+
+  if (out.kind === "step_up") {
+    return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents, scan });
+  }
+
+  const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
+  await saveState(next);
+  return NextResponse.json({ outcome: "approved", entry: out.entry, scan, ...(await snapshot(next)) });
 }

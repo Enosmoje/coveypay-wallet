@@ -8,7 +8,8 @@ import { useWallet } from "./WalletProvider";
 import { ScanReport } from "@/components/scam/ScamScanner";
 import { centsToUsd, centsToZar, parseToCents } from "@/lib/money";
 import { quoteUsd } from "@/lib/wallet/rules";
-import type { PurchaseResponse, ScanResult } from "@/lib/wallet/client";
+import type { PurchaseConfirm, PurchaseResponse, ScanResult } from "@/lib/wallet/client";
+import { ConfirmPurchaseView } from "./ConfirmPurchaseView";
 import type { Currency, LedgerEntry } from "@/lib/wallet/types";
 
 type Result = { outcome: "approved" | "declined"; entry: LedgerEntry; scan: ScanResult | null };
@@ -24,12 +25,14 @@ export function CheckoutDialog() {
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ c: PurchaseConfirm; scan: ScanResult | null } | null>(null);
 
   const usable = (data?.cards ?? []).filter((c) => c.status !== "BURNED");
 
   useEffect(() => {
     if (!checkoutOpen) return;
     setResult(null);
+    setConfirm(null);
     setErr(null);
     setMerchant(checkoutPreset?.merchantName ?? "");
     setStoreUrl(checkoutPreset?.merchantUrl ?? "");
@@ -48,29 +51,75 @@ export function CheckoutDialog() {
   if (card && currency === "USD" && !card.internationalEnabled) hints.push("USD spend is off for this card.");
   if (zarPreview !== null && data && zarPreview > data.wallet.balanceZarCents) hints.push("More than your wallet balance.");
 
+  /** Sends the payment; handles fingerprint / face prompts. Returns the final response. */
+  async function send(payload: Record<string, unknown>): Promise<PurchaseResponse | null> {
+    let r = await act<PurchaseResponse>("purchase", payload);
+    if (r.outcome === "step_up") {
+      setBusy(null);
+      const ok = await stepUp(r.reasons);
+      if (!ok) {
+        setErr("Payment not sent. Verification was cancelled.");
+        return null;
+      }
+      setBusy("Authorising…");
+      r = await act<PurchaseResponse>("purchase", payload);
+    }
+    return r;
+  }
+
+  function finish(r: PurchaseResponse | null) {
+    if (!r) return;
+    if (r.outcome === "confirm") {
+      setConfirm({ c: r.confirm, scan: r.scan });
+      return;
+    }
+    if (r.outcome === "approved" || r.outcome === "declined") {
+      setConfirm(null);
+      setResult({ outcome: r.outcome, entry: r.entry, scan: r.scan });
+      if (r.outcome === "approved") toast(`Paid ${centsToZar(r.entry.zarAmountCents)} to ${r.entry.merchantName}`);
+    }
+  }
+
   async function pay() {
     if (cents === null || !cardId) return;
     setErr(null);
-    setBusy(storeUrl.trim() ? "Running Scam Shield…" : "Authorising…");
-    const payload = { cardId, merchantName: merchant, merchantUrl: storeUrl, currency, amountCents: cents };
+    setBusy(storeUrl.trim() ? "Running Scam Shield…" : "Sending to bank…");
     try {
-      let r = await act<PurchaseResponse>("purchase", payload);
-      if (r.outcome === "step_up") {
-        setBusy(null);
-        const ok = await stepUp(r.reasons);
-        if (!ok) {
-          setErr("Payment not sent. Verification was cancelled.");
-          return;
-        }
-        setBusy("Authorising…");
-        r = await act<PurchaseResponse>("purchase", payload);
-      }
-      if (r.outcome === "approved" || r.outcome === "declined") {
-        setResult({ outcome: r.outcome, entry: r.entry, scan: r.scan });
-        if (r.outcome === "approved") toast(`Paid ${centsToZar(r.entry.zarAmountCents)} to ${r.entry.merchantName}`);
-      }
+      finish(await send({ cardId, merchantName: merchant, merchantUrl: storeUrl, currency, amountCents: cents }));
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function approve() {
+    if (!confirm) return;
+    setErr(null);
+    try {
+      // Risky payments: prove it's you before approving.
+      if (confirm.c.stepUpReasons.length && !data?.security.fresh) {
+        const ok = await stepUp(confirm.c.stepUpReasons);
+        if (!ok) return;
+      }
+      setBusy("Approving…");
+      finish(await send({ confirmToken: confirm.c.token }));
+    } catch (e) {
+      setErr((e as Error).message);
+      setConfirm(null);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function reject() {
+    if (!confirm) return;
+    setBusy("Declining…");
+    try {
+      finish(await act<PurchaseResponse>("rejectPurchase", { confirmToken: confirm.c.token }));
+    } catch (e) {
+      setErr((e as Error).message);
+      setConfirm(null);
     } finally {
       setBusy(null);
     }
@@ -81,7 +130,20 @@ export function CheckoutDialog() {
   return (
     <Dialog open={checkoutOpen} onOpenChange={(v) => setCheckoutOpen(v)}>
       <DialogContent title="Test online purchase" description="Simulates a card payment at any online store.">
-        {result ? (
+        {confirm && !result ? (
+          <ConfirmPurchaseView
+            confirm={confirm.c}
+            scan={confirm.scan}
+            busy={busy}
+            error={err}
+            onApprove={approve}
+            onReject={reject}
+            onExpired={() => {
+              setConfirm(null);
+              setErr("The approval request expired. Nothing was charged.");
+            }}
+          />
+        ) : result ? (
           <ResultView
             r={result}
             onAgain={() => setResult(null)}

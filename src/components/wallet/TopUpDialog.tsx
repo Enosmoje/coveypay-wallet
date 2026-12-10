@@ -15,7 +15,7 @@ const METHODS: { id: DepositMethod; name: string; desc: string; eta: string; ico
   { id: "BANK_TRANSFER", name: "Bank transfer", desc: "Normal EFT with your reference", eta: "Simulated as instant", icon: Building2 },
 ];
 
-const QUICK = [200_00, 500_00, 1_000_00, 2_500_00];
+const QUICK = [500_00, 1_000_00, 5_000_00, 10_000_00, 50_000_00, 100_000_00];
 
 export function TopUpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { act, toast } = useWallet();
@@ -84,10 +84,20 @@ export function TopUpDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             </div>
 
             <div>
-              <Label htmlFor="topup-amt">Amount (ZAR)</Label>
+              <Label htmlFor="topup-amt">
+                Custom amount (ZAR) <span className="font-normal text-slate-400">up to {centsToZar(TOPUP_MAX_CENTS)}</span>
+              </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">R</span>
-                <Input id="topup-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="pl-7 text-lg font-semibold" />
+                <Input
+                  id="topup-amt"
+                  inputMode="decimal"
+                  value={amount}
+                  placeholder="Type any amount, e.g. 12 500"
+                  onChange={(e) => setAmount(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  className="pl-7 text-lg font-semibold"
+                />
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {QUICK.map((q) => (
@@ -96,7 +106,10 @@ export function TopUpDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                   </button>
                 ))}
               </div>
-              {!valid && amount && (
+              {cents !== null && cents > TOPUP_MAX_CENTS && (
+                <p className="mt-2 text-xs text-rose-600">The most you can add at once is {centsToZar(TOPUP_MAX_CENTS)}.</p>
+              )}
+              {!valid && amount && !(cents !== null && cents > TOPUP_MAX_CENTS) && (
                 <p className="mt-2 text-xs text-rose-600">
                   Enter between {centsToZar(TOPUP_MIN_CENTS)} and {centsToZar(TOPUP_MAX_CENTS)}.
                 </p>

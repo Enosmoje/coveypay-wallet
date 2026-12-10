@@ -8,6 +8,7 @@ export type DepositMethod = "PAYSHAP" | "INSTANT_EFT" | "BANK_TRANSFER";
 export type LedgerType = "DEPOSIT" | "PURCHASE" | "REFUND";
 export type LedgerStatus = "COMPLETED" | "DECLINED";
 export type Verdict = "SAFE" | "CAUTION" | "DANGER";
+export type Channel = "ONLINE" | "IN_STORE";
 
 export type VirtualCard = {
   id: string;
@@ -51,6 +52,8 @@ export type LedgerEntry = {
   status: LedgerStatus;
   declineReason: string | null;
   scamVerdict?: Verdict;
+  /** Where the card was used. Missing on older entries = ONLINE. */
+  channel?: Channel;
   cardBurned?: boolean;
   createdAt: number;
 };
@@ -71,7 +74,15 @@ export type Wallet = {
   currency: "ZAR";
   balanceZarCents: number;
   counters: SpendCounters;
+  settings?: WalletSettings;
+  /** IDs of confirmation / till requests already paid, so none can be charged twice. */
+  usedRequestIds?: string[];
   createdAt: number;
+};
+
+export type WalletSettings = {
+  /** Ask "Approve this purchase?" before every online card payment (3-D Secure style). */
+  confirmOnline: boolean;
 };
 
 export type WalletState = {

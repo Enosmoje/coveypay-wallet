@@ -9,9 +9,10 @@ import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 // ---------- Button ----------
-type ButtonVariant = "default" | "emerald" | "outline" | "ghost" | "danger" | "amber";
+type ButtonVariant = "default" | "teal" | "emerald" | "outline" | "ghost" | "danger" | "amber";
 const variants: Record<ButtonVariant, string> = {
-  default: "bg-slate-900 text-white hover:bg-slate-800",
+  default: "bg-navy-800 text-white hover:bg-navy-700",
+  teal: "bg-lagoon-500 text-white hover:bg-lagoon-600",
   emerald: "bg-emerald-600 text-white hover:bg-emerald-700",
   outline: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
   ghost: "text-slate-700 hover:bg-slate-100",

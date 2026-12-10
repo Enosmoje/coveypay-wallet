@@ -5,11 +5,11 @@ import { LandingScanner } from "./LandingScanner";
 
 export default function Landing() {
   return (
-    <div className="flex min-h-dvh flex-col bg-white">
-      <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur">
+    <div className="flex min-h-dvh flex-col bg-mist">
+      <header className="weave sticky top-0 z-30 bg-gradient-to-r from-navy-900 via-navy-800 to-navy-700 shadow-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Logo />
-          <Link href="/dashboard" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800">
+          <Logo dark />
+          <Link href="/dashboard" className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-lagoon-500 px-4 text-sm font-medium text-white hover:bg-lagoon-600">
             Launch Wallet Demo <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -17,23 +17,23 @@ export default function Landing() {
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden bg-slate-950 text-white">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.25),transparent_55%)]" />
+        <section className="weave relative overflow-hidden bg-navy-950 text-white">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(63,149,162,0.30),transparent_55%)]" />
           <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1.1fr_1fr] md:py-20">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-lagoon-500/15 px-3 py-1 text-xs font-medium text-lagoon-300 ring-1 ring-lagoon-400/30">
                 <ShieldCheck className="h-3.5 w-3.5" /> Built for South African online shoppers
               </span>
               <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
                 Hold ZAR. Shop the world.
-                <span className="block text-emerald-400">Never get scammed.</span>
+                <span className="block text-lagoon-400">Never get scammed.</span>
               </h1>
-              <p className="mt-4 max-w-lg text-lg text-slate-300">
+              <p className="mt-4 max-w-lg text-lg text-silver-200">
                 A rand wallet with virtual Visa &amp; Mastercard cards for local and US stores, and a Scam Shield that
                 checks every shop before you pay.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-emerald-500 px-5 font-semibold text-slate-950 hover:bg-emerald-400">
+                <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-lagoon-500 px-5 font-semibold text-white hover:bg-lagoon-400">
                   Launch Wallet Demo <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a href="#scanner" className="inline-flex h-12 items-center gap-2 rounded-xl px-5 font-medium text-white ring-1 ring-white/20 hover:bg-white/5">
@@ -69,8 +69,8 @@ export default function Landing() {
             { icon: ScanSearch, t: "Scam Shield scans stores", d: "Domain age, look-alike brand names, Google threat lists and a storefront audit give every shop a trust score before you pay." },
             { icon: Flame, t: "Burnable cards for risky sites", d: "Not sure about a store? Use a single-use card with a strict cap. After one payment it burns and can never be charged again." },
           ].map(({ icon: Icon, t, d }) => (
-            <div key={t} className="rounded-2xl border border-slate-200 p-6">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+            <div key={t} className="rounded-2xl border border-mist-deep bg-white p-6">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-lagoon-100 text-lagoon-700">
                 <Icon className="h-5 w-5" />
               </span>
               <h3 className="mt-4 text-lg font-semibold">{t}</h3>
@@ -80,7 +80,7 @@ export default function Landing() {
         </section>
 
         {/* Scanner widget */}
-        <section id="scanner" className="scroll-mt-20 bg-slate-50 py-14">
+        <section id="scanner" className="scroll-mt-20 bg-mist-deep/60 py-14">
           <div className="mx-auto max-w-2xl px-4">
             <h2 className="text-center text-3xl font-semibold tracking-tight">Try Scam Scanner Free</h2>
             <p className="mt-2 text-center text-slate-600">Paste any online store link. Takes about 5 seconds.</p>
@@ -103,29 +103,29 @@ export default function Landing() {
               { icon: ScanFace, t: "Live face scan", d: "Random moves beat photos & videos" },
               { icon: Eye, t: "Eye check", d: "Blink + gaze tracking" },
             ].map(({ icon: Icon, t, d }) => (
-              <div key={t} className="rounded-2xl bg-slate-900 p-5 text-white">
-                <Icon className="h-7 w-7 text-emerald-400" strokeWidth={1.5} />
+              <div key={t} className="weave relative rounded-2xl bg-gradient-to-br from-navy-900 to-navy-700 p-5 text-white">
+                <Icon className="h-7 w-7 text-lagoon-300" strokeWidth={1.5} />
                 <p className="mt-3 font-semibold">{t}</p>
-                <p className="text-sm text-slate-400">{d}</p>
+                <p className="text-sm text-silver-300">{d}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="bg-emerald-500">
+        <section className="weave relative bg-gradient-to-r from-navy-800 to-lagoon-700">
           <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-12 text-center md:flex-row md:justify-between md:text-left">
             <div>
-              <h2 className="text-2xl font-semibold text-slate-950">See it in action</h2>
-              <p className="text-slate-900/80">Top up, create a burnable card and make a test purchase in under a minute.</p>
+              <h2 className="text-2xl font-semibold text-white">See it in action</h2>
+              <p className="text-silver-200">Top up, create a burnable card and make a test purchase in under a minute.</p>
             </div>
-            <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-slate-950 px-6 font-semibold text-white hover:bg-slate-800">
+            <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-6 font-semibold text-navy-800 hover:bg-silver-100">
               <CreditCard className="h-4 w-4" /> Launch Wallet Demo
             </Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-slate-100 px-4 py-6">
+      <footer className="border-t border-mist-deep px-4 py-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-2">
           <p className="flex items-center gap-1.5 text-xs text-slate-400">
             <Globe2 className="h-3.5 w-3.5" /> ZAR · USD · PayShap · Instant EFT
