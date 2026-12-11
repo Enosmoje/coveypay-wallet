@@ -23,7 +23,7 @@ import {
 import { Button, Input, Label, Switch } from "@/components/ui";
 import { PinInput } from "@/components/security/PinInput";
 import { useWallet } from "@/components/wallet/WalletProvider";
-import { askLocationPermission } from "@/lib/safety/clientLocation";
+import { askLocationPermission, forgetLocationPermission, phoneKind } from "@/lib/safety/clientLocation";
 import { centsToZar } from "@/lib/money";
 
 type Contact = { id: string; name: string; relation: string | null; phone: string | null; accepted: boolean; devices: number };
@@ -59,6 +59,8 @@ export function SafetyCenter() {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [locHelp, setLocHelp] = useState<null | { siteAllowed: boolean }>(null);
+  const [locChecking, setLocChecking] = useState(false);
 
   // PIN form
   const [editPins, setEditPins] = useState(false);
@@ -150,14 +152,32 @@ export function SafetyCenter() {
   }
 
   async function toggleLocation(on: boolean) {
-    if (on) {
-      const ok = await askLocationPermission();
-      if (!ok) {
-        setErr("Location was blocked. Allow location for this site in your phone's settings, then try again.");
-        return;
-      }
+    setErr(null);
+    if (!on) {
+      setLocHelp(null);
+      forgetLocationPermission();
+      await post("setLocation", { on: false });
+      return;
     }
-    await post("setLocation", { on });
+    setLocChecking(true);
+    const r = await askLocationPermission();
+    setLocChecking(false);
+    if (r.result === "denied") {
+      setLocHelp({ siteAllowed: r.siteAllowed });
+      return;
+    }
+    if (r.result === "unsupported") {
+      setErr("This browser can't share location. Open CoveyPay in Chrome or Safari and try again.");
+      return;
+    }
+    setLocHelp(null);
+    if (await post("setLocation", { on: true })) {
+      toast(
+        r.result === "ok"
+          ? "Emergency location is on"
+          : "Emergency location is on. Your phone couldn't find a position right now (often indoors), but it will try again in an emergency.",
+      );
+    }
   }
 
   if (!view) {
@@ -463,8 +483,19 @@ export function SafetyCenter() {
               Your phone&apos;s location is added to safety alerts only. You&apos;ll be asked to allow location once now, so nothing pops up in an emergency.
             </p>
           </div>
-          <Switch aria-labelledby="loc-l" checked={s.locationOptIn} onCheckedChange={(v) => void toggleLocation(v)} disabled={!!busy} />
+          <Switch
+            aria-labelledby="loc-l"
+            checked={s.locationOptIn}
+            onCheckedChange={(v) => void toggleLocation(v)}
+            disabled={!!busy || locChecking}
+          />
         </div>
+        {locChecking && (
+          <p role="status" className="flex items-center gap-2 text-xs text-slate-600">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Checking your location… tap Allow if your phone asks.
+          </p>
+        )}
+        {locHelp && <LocationHelp siteAllowed={locHelp.siteAllowed} onRetry={() => void toggleLocation(true)} onClose={() => setLocHelp(null)} />}
         <Button
           variant="outline"
           className="w-full"
@@ -504,6 +535,60 @@ export function SafetyCenter() {
           <li>When you&apos;re safe, unlock with your normal PIN. Safety mode ends and your contacts are told.</li>
         </ol>
       </section>
+    </div>
+  );
+}
+
+function LocationHelp({ siteAllowed, onRetry, onClose }: { siteAllowed: boolean; onRetry: () => void; onClose: () => void }) {
+  const kind = phoneKind();
+  return (
+    <div role="alert" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+      <p className="font-semibold">
+        {siteAllowed
+          ? "CoveyPay is allowed, but your phone is blocking location for your browser."
+          : "Location is blocked for CoveyPay in your browser."}
+      </p>
+      <p>Turning on location for the whole phone isn&apos;t enough. Your browser also needs permission:</p>
+      {kind === "iphone" ? (
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>
+            Open <b>Settings → Privacy &amp; Security → Location Services</b> and make sure it&apos;s on.
+          </li>
+          <li>
+            In the same list, tap <b>Safari Websites</b> (or <b>Chrome</b>) and choose <b>While Using the App</b>.
+          </li>
+          <li>
+            In Safari, tap <b>aA</b> in the address bar → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.
+          </li>
+          <li>Come back here and tap Try again.</li>
+        </ol>
+      ) : kind === "android" ? (
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>
+            Open <b>Settings → Apps → Chrome → Permissions → Location</b> and choose <b>Allow only while using the app</b>.
+          </li>
+          <li>
+            In Chrome, tap the icon left of the web address → <b>Permissions</b> (or <b>Site settings</b>) → turn <b>Location</b> on. If
+            it says Blocked, tap <b>Reset permissions</b>.
+          </li>
+          <li>If you installed CoveyPay on your home screen, do the same from Chrome, then reopen the app.</li>
+          <li>Come back here and tap Try again.</li>
+        </ol>
+      ) : (
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>Click the icon left of the web address and set Location to Allow.</li>
+          <li>Make sure your device&apos;s location settings allow your browser.</li>
+          <li>Come back here and tap Try again.</li>
+        </ol>
+      )}
+      <div className="flex gap-2 pt-1">
+        <Button size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Not now
+        </Button>
+      </div>
     </div>
   );
 }
