@@ -267,3 +267,16 @@ alter table public.receive_links enable row level security;
 alter table public.incoming_payments enable row level security;
 revoke all on public.receive_links from anon, authenticated;
 revoke all on public.incoming_payments from anon, authenticated;
+
+-- Wallet-to-wallet transfers (migration wallet_to_wallet_transfers)
+alter table public.ledger_entries drop constraint if exists ledger_entries_method_check;
+alter table public.ledger_entries add constraint ledger_entries_method_check
+  check (method in ('PAYSHAP', 'INSTANT_EFT', 'BANK_TRANSFER', 'COVEYPAY'));
+alter table public.incoming_payments drop constraint if exists incoming_payments_method_check;
+alter table public.incoming_payments add constraint incoming_payments_method_check
+  check (method in ('PAYSHAP', 'INSTANT_EFT', 'COVEYPAY'));
+alter table public.incoming_payments drop constraint if exists incoming_payments_status_check;
+alter table public.incoming_payments add constraint incoming_payments_status_check
+  check (status in ('HELD', 'PENDING', 'CLAIMED', 'CANCELLED'));
+alter table public.incoming_payments add column if not exists sender_key text
+  check (sender_key is null or char_length(sender_key) between 8 and 64);
