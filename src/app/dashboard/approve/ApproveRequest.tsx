@@ -45,7 +45,7 @@ export function ApproveRequest() {
     return r;
   }
 
-  async function approve() {
+  async function approve(pin?: string) {
     if (peek?.status !== "pending") return;
     setErr(null);
     try {
@@ -53,7 +53,7 @@ export function ApproveRequest() {
         if (!(await stepUp(peek.confirm.stepUpReasons))) return;
       }
       setBusy("Approving…");
-      const r = await send({ confirmToken: token });
+      const r = await send({ confirmToken: token, ...(pin ? { pin } : {}) });
       if (r && (r.outcome === "approved" || r.outcome === "declined")) {
         setResult({ approved: r.outcome === "approved", entry: r.entry });
         if (r.outcome === "approved") toast(`Approved ${centsToZar(r.entry.zarAmountCents)} at ${r.entry.merchantName}`);

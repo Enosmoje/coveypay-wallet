@@ -22,7 +22,11 @@ import {
 import { loadState, resetState, saveState, toPublic } from "@/lib/wallet/store";
 import { getUsdZar } from "@/lib/fx";
 import { stepUpStatus } from "@/lib/security/stepUp";
-import { getOrCreateUser, isUnlocked, SENSITIVE_WINDOW_MS } from "@/lib/security/session";
+import { getOrCreateUser, markVerified, SENSITIVE_WINDOW_MS } from "@/lib/security/session";
+import { lockedResponse } from "@/lib/security/lock";
+import { checkPin, pinIsSet, publicSafety } from "@/lib/safety/pin";
+import { duressDecline, isDuress, maskForDuress, spendDecoy } from "@/lib/safety/duress";
+import { afterPayment, ownerPushQuiet, pinLockedAlert, runSafetyScope, startDuress } from "@/lib/safety/guard";
 import { currentAccount, supabaseConfigured } from "@/lib/supabase/server";
 import { randomId, shortCode, sign, verify } from "@/lib/security/signed";
 import { scanStore } from "@/lib/scam/scan";
@@ -54,6 +58,8 @@ type ConfirmToken = {
 
 /** Queue a push notification to be sent after the response (never slows a payment down). */
 async function notify(payload: PushPayload, opts?: { skipThisDevice?: boolean }) {
+  // Safety mode: the owner's phone may be in the wrong hands, so it stays quiet.
+  if (ownerPushQuiet()) return;
   try {
     after(await preparePush(payload, opts));
   } catch (e) {
@@ -99,32 +105,22 @@ async function notifyBudgets(alerts: BudgetAlert[]) {
 async function snapshot(state: WalletState) {
   const [fx, security, account] = await Promise.all([getUsdZar(), stepUpStatus(), currentAccount()]);
   return {
-    ...toPublic(state),
+    ...maskForDuress(state, toPublic(state)),
     fx,
     security,
-    settings: getSettings(state),
+    settings: { ...getSettings(state), safety: publicSafety(state) },
     account: account
       ? { mode: "account" as const, email: account.email, name: account.name }
       : { mode: "demo" as const, accountsAvailable: supabaseConfigured() },
   };
 }
 
-/**
- * Signed-in accounts are locked until the user passes fingerprint / Face ID,
- * a face scan or an eye scan. Until then the wallet API answers 423 Locked
- * and returns nothing about the wallet.
- */
-async function lockedResponse() {
-  if (!(await currentAccount())) return null;
-  if (await isUnlocked()) return null;
-  return NextResponse.json({ locked: true, error: "Verify it's you to open your wallet." }, { status: 423 });
-}
-
 /** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status, settings */
 export async function GET() {
-  const locked = await lockedResponse();
+  const state = await loadState();
+  const locked = await lockedResponse(state);
   if (locked) return locked;
-  return NextResponse.json(await snapshot(await loadState()));
+  return NextResponse.json(await snapshot(state));
 }
 
 /**
@@ -145,14 +141,20 @@ export async function POST(req: NextRequest) {
   if (!rateLimit(`wallet:${clientKey(req)}`, 60, 60_000)) {
     return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   }
-  const locked = await lockedResponse();
-  if (locked) return locked;
   const body = await req.json().catch(() => ({}));
-  let state = await loadState();
+  const loaded = await loadState();
+  const locked = await lockedResponse(loaded);
+  if (locked) return locked;
+  return runSafetyScope(isDuress(loaded), () => handle(body, loaded));
+}
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handle(body: any, loaded: WalletState) {
+  let state = loaded;
   try {
     switch (body.action) {
       case "topup": {
+        if (isDuress(state)) throw new WalletError("Top-ups are unavailable right now. Please try again later.");
         state = deposit(state, body.method, Number(body.amountCents));
         await saveState(state);
         await notify({
@@ -280,14 +282,22 @@ export async function POST(req: NextRequest) {
         const pos = readPosRequest(String(body.requestToken ?? ""));
         if (!pos) throw new WalletError("This till code has expired. Ask the cashier for a new one.");
         if (isRequestUsed(state, pos.jti)) throw new WalletError("You've already paid this one.");
+        const gate = await pinGate(state, body);
+        if ("response" in gate) return gate.response;
+        state = gate.state;
         const su = await stepUpStatus();
+        const before = state;
         const out = purchase(
           state,
           { cardId: String(body.cardId), merchantName: pos.merchant, currency: "ZAR", amountCents: pos.amountCents, channel: "IN_STORE" },
-          { rateMicro: 0, stepUpFresh: su.fresh },
+          { rateMicro: 0, stepUpFresh: su.fresh, forceDecline: duressDecline(state, pos.amountCents) ?? undefined },
         );
-        if (out.kind === "step_up") return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents });
-        let next = out.state;
+        if (out.kind === "step_up") {
+          if (gate.changed) await saveState(state);
+          return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents });
+        }
+        let next = out.kind === "approved" ? spendDecoy(out.state, out.entry.zarAmountCents) : out.state;
+        next = (await afterPayment(before, out.entry, next)).state;
         let receipt: string | null = null;
         if (out.kind === "approved") {
           next = markRequestUsed(next, pos.jti);
@@ -379,7 +389,39 @@ function confirmDetails(state: WalletState, t: ConfirmToken, token: string) {
     card: { label: card?.label ?? "Card", panLast4: card?.panLast4 ?? "••••", cardType: card?.cardType ?? "STANDARD" },
     stepUpReasons: reasons,
     budgetNotes: budgetNotes(state, categorize(t.merchantName), q.totalZarCents),
+    pinRequired: pinIsSet(state),
   };
+}
+
+/**
+ * With an app PIN set, approving a payment needs the PIN. The Safety PIN
+ * approves too (so nobody watching can tell), but quietly starts safety mode.
+ */
+async function pinGate(
+  state: WalletState,
+  body: Record<string, unknown>,
+): Promise<{ state: WalletState; changed: boolean } | { response: NextResponse }> {
+  if (!pinIsSet(state)) return { state, changed: false };
+  if (typeof body.pin !== "string" || !body.pin) {
+    return { response: NextResponse.json({ needPin: true, error: "Enter your PIN to approve." }, { status: 400 }) };
+  }
+  const c = checkPin(state, body.pin);
+  if (c.result === "locked") {
+    return { response: NextResponse.json({ needPin: true, error: `Too many wrong PINs. Try again in ${c.minutes} minutes.` }, { status: 400 }) };
+  }
+  if (c.result === "wrong") {
+    await saveState(c.state);
+    if (c.lockedNow) await pinLockedAlert(c.state);
+    return {
+      response: NextResponse.json(
+        { needPin: true, error: c.lockedNow ? "Too many wrong PINs. Try again in 15 minutes." : `Wrong PIN. ${c.triesLeft} ${c.triesLeft === 1 ? "try" : "tries"} left.` },
+        { status: 400 },
+      ),
+    };
+  }
+  await markVerified("pinAt");
+  const next = c.result === "duress" ? await startDuress(c.state, "approval") : c.state;
+  return { state: next, changed: true };
 }
 
 /**
@@ -389,16 +431,22 @@ function confirmDetails(state: WalletState, t: ConfirmToken, token: string) {
  *     exchange rate locked in a signed token for 2 minutes. Nothing is charged yet.
  *  3. Approve sends the token back (after fingerprint / face when the payment is risky).
  */
-async function onlinePurchase(state: WalletState, body: Record<string, unknown>) {
+async function onlinePurchase(stateIn: WalletState, body: Record<string, unknown>) {
+  let state = stateIn;
   const user = await getOrCreateUser();
   let input: PurchaseInput;
   let rateMicro: number;
   let confirmed: ConfirmToken | null = null;
+  let pinChanged = false;
 
   if (body.confirmToken) {
     confirmed = verify<ConfirmToken>(String(body.confirmToken));
     if (!confirmed || confirmed.uid !== user.id) throw new WalletError("The approval request expired. Please try the payment again.");
     if (isRequestUsed(state, confirmed.jti)) throw new WalletError("This payment was already approved.");
+    const gate = await pinGate(state, body);
+    if ("response" in gate) return gate.response;
+    state = gate.state;
+    pinChanged = gate.changed;
     input = toInput(confirmed);
     rateMicro = confirmed.rateMicro; // the rate the user saw and approved
   } else {
@@ -423,21 +471,25 @@ async function onlinePurchase(state: WalletState, body: Record<string, unknown>)
     }
   }
   const su = await stepUpStatus();
+  const total = input.currency === "USD" ? quoteUsd(Math.trunc(input.amountCents), rateMicro).totalZarCents : Math.trunc(input.amountCents);
+  const before = state;
   const out = purchase(state, input, {
     rateMicro,
     stepUpFresh: su.fresh,
     scam: scan ? { verdict: scan.verdict, score: scan.riskScore, domain: scan.domain } : null,
+    forceDecline: Number.isSafeInteger(total) && total > 0 ? duressDecline(state, total) ?? undefined : undefined,
   });
 
   if (out.kind === "declined") {
-    const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
+    let next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
+    next = (await afterPayment(before, out.entry, next)).state;
     await saveState(next);
     await notifyOutcome(next, out.entry);
     return NextResponse.json({ outcome: "declined", entry: out.entry, scan, ...(await snapshot(next)) });
   }
 
-  // Ask the cardholder first.
-  if (!confirmed && getSettings(state).confirmOnline) {
+  // Ask the cardholder first. With an app PIN set, every online payment needs the PIN.
+  if (!confirmed && (getSettings(state).confirmOnline || pinIsSet(state))) {
     const tokenPayload = {
       jti: randomId(12),
       iat: Date.now(),
@@ -480,15 +532,19 @@ async function onlinePurchase(state: WalletState, body: Record<string, unknown>)
         card: { label: card.label, panLast4: card.panLast4, cardType: card.cardType },
         stepUpReasons: out.kind === "step_up" ? out.reasons : [],
         budgetNotes: budgetNotes(state, categorize(input.merchantName), q.totalZarCents),
+        pinRequired: pinIsSet(state),
       },
     });
   }
 
   if (out.kind === "step_up") {
+    if (pinChanged) await saveState(state);
     return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents, scan });
   }
 
-  const next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
+  let next = confirmed ? markRequestUsed(out.state, confirmed.jti) : out.state;
+  next = spendDecoy(next, out.entry.zarAmountCents);
+  next = (await afterPayment(before, out.entry, next)).state;
   await saveState(next);
   await notifyOutcome(next, out.entry);
   await notifyBudgets(out.alerts);

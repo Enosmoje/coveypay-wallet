@@ -120,7 +120,7 @@ export function CheckoutDialog() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirm?.c.token, result]);
 
-  async function approve() {
+  async function approve(pin?: string) {
     if (!confirm) return;
     setErr(null);
     try {
@@ -130,10 +130,11 @@ export function CheckoutDialog() {
         if (!ok) return;
       }
       setBusy("Approving…");
-      finish(await send({ confirmToken: confirm.c.token }));
+      finish(await send({ confirmToken: confirm.c.token, ...(pin ? { pin } : {}) }));
     } catch (e) {
       setErr((e as Error).message);
-      setConfirm(null);
+      // A wrong PIN keeps the request open so it can be typed again.
+      if (!(e as { data?: { needPin?: boolean } }).data?.needPin) setConfirm(null);
     } finally {
       setBusy(null);
     }

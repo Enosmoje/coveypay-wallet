@@ -10,6 +10,7 @@ import type {
   DepositMethod,
   LedgerEntry,
   VirtualCard,
+  WalletSettings,
   Verdict,
   WalletState,
 } from "./types";
@@ -473,12 +474,17 @@ export function seedState(ownerName: string): WalletState {
 
 // ---------- settings & one-time request IDs ----------
 
+/** All stored settings, including the server-only safety block. Never send this to the browser. */
+export function rawSettings(state: WalletState): WalletSettings {
+  return { ...(state.wallet.settings ?? {}), confirmOnline: state.wallet.settings?.confirmOnline ?? true, budgets: state.wallet.settings?.budgets ?? [] };
+}
+
 export function getSettings(state: WalletState) {
   return { confirmOnline: state.wallet.settings?.confirmOnline ?? true, budgets: state.wallet.settings?.budgets ?? [] };
 }
 
 export function updateSettings(state: WalletState, patch: { confirmOnline?: boolean }): WalletState {
-  const settings = { ...getSettings(state) };
+  const settings = { ...rawSettings(state) };
   if (typeof patch.confirmOnline === "boolean") settings.confirmOnline = patch.confirmOnline;
   return { ...state, wallet: { ...state.wallet, settings } };
 }
@@ -566,8 +572,8 @@ export function setBudget(state: WalletState, input: { category: string; limitCe
   if (!Number.isSafeInteger(limit) || limit < 50_00 || limit > 2_000_000_00) {
     throw new WalletError("Budgets must be between R 50.00 and R 2,000,000.00.");
   }
-  const settings = getSettings(state);
-  const others = settings.budgets.filter((b) => b.category !== category);
+  const settings = rawSettings(state);
+  const others = (settings.budgets ?? []).filter((b) => b.category !== category);
   if (others.length >= MAX_BUDGETS) throw new WalletError(`You can have up to ${MAX_BUDGETS} budgets.`);
   const budgets = [...others, { category, limitCents: limit, strict: !!input.strict }];
   // Re-arm alerts for this budget if it was raised above the current spend.
@@ -579,8 +585,8 @@ export function setBudget(state: WalletState, input: { category: string; limitCe
 }
 
 export function removeBudget(state: WalletState, category: string): WalletState {
-  const settings = getSettings(state);
-  return { ...state, wallet: { ...state.wallet, settings: { ...settings, budgets: settings.budgets.filter((b) => b.category !== category) } } };
+  const settings = rawSettings(state);
+  return { ...state, wallet: { ...state.wallet, settings: { ...settings, budgets: (settings.budgets ?? []).filter((b) => b.category !== category) } } };
 }
 
 /** Would this payment cross a budget line? Plain-language notes for the approval screen. */

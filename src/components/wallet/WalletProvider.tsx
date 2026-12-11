@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { CheckCircle2, XCircle } from "lucide-react";
 import type { WalletSnapshot } from "@/lib/wallet/client";
 import { pushHeaders } from "@/lib/pushClient";
+import { locationHeaders } from "@/lib/safety/clientLocation";
 import { StepUpDialog } from "./StepUpDialog";
 import { cn } from "@/lib/cn";
 
@@ -62,9 +63,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const act = useCallback(async <T,>(action: string, payload: Record<string, unknown> = {}) => {
+    // Payments carry the phone's location only if the owner allowed it in advance (never prompts).
+    const loc = action === "purchase" || action === "payInStore" ? await locationHeaders() : {};
     const res = await fetch("/api/wallet", {
       method: "POST",
-      headers: { "content-type": "application/json", ...pushHeaders() },
+      headers: { "content-type": "application/json", ...pushHeaders(), ...loc },
       body: JSON.stringify({ action, ...payload }),
     });
     const json = await res.json().catch(() => ({}));
@@ -77,7 +80,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const { wallet, cards, ledger, fx, security, settings, account } = json;
       setData({ wallet, cards, ledger, fx, security, settings, account });
     }
-    if (!res.ok && !json.stepUp) throw new Error(json.error || "Request failed");
+    if (!res.ok && !json.stepUp) throw Object.assign(new Error(json.error || "Request failed"), { data: json });
     return json as T;
   }, []);
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, Fingerprint, Lock, ScanFace, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Eye, Fingerprint, Lock, ScanFace, ShieldCheck, Siren } from "lucide-react";
 import { PasskeyPanel } from "@/components/security/PasskeyPanel";
 import { LivenessScanner } from "@/components/security/LivenessScanner";
 import { IrisScanDemo } from "@/components/security/IrisScanDemo";
@@ -53,6 +54,20 @@ export function SecurityCenter() {
           never sent to us.
         </p>
       </header>
+
+      <Link
+        href="/dashboard/safety"
+        className="flex items-center gap-3 rounded-2xl border-2 border-rose-200 bg-white p-4 shadow-sm transition hover:border-rose-300"
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-700">
+          <Siren className="h-6 w-6" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-slate-900">Safety PIN &amp; contacts</span>
+          <span className="block text-sm text-slate-600">Protection if you&apos;re ever forced to pay. Alerts your family silently.</span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-slate-500" aria-hidden />
+      </Link>
 
       <section className="weave relative rounded-2xl bg-gradient-to-br from-navy-900 to-navy-700 p-4 text-white">
         <div className="flex items-center justify-between">

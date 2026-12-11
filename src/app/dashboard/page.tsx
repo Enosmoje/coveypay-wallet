@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Flame, Globe2, Plus, QrCode, ScanSearch, ShoppingCart } from "lucide-react";
+import { ChevronRight, Flame, Globe2, Plus, QrCode, ScanSearch, ShoppingCart, Siren } from "lucide-react";
 import { Card } from "@/components/ui";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { TopUpDialog } from "@/components/wallet/TopUpDialog";
@@ -90,6 +90,22 @@ export default function WalletHome() {
       </div>
 
       <BudgetWarning />
+
+      {!data.settings.safety?.pinSet && (
+        <Link
+          href="/dashboard/safety"
+          className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-white p-3 shadow-sm transition hover:border-rose-300"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-700">
+            <Siren className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-slate-900">Set up your Safety PIN</span>
+            <span className="block text-xs text-slate-600">If you&apos;re ever forced to pay, your money is protected and your family is alerted.</span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-slate-500" aria-hidden />
+        </Link>
+      )}
 
       <InstallCard compact />
 

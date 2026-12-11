@@ -3,6 +3,7 @@ import { safeBrowsing, safeBrowsingKey } from "@/lib/scam/scan";
 import { getUsdZar } from "@/lib/fx";
 import { supabaseAuthConfigured, supabaseConfigured } from "@/lib/supabase/server";
 import { pushConfigured } from "@/lib/push";
+import { smsProvider } from "@/lib/safety/sms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export async function GET() {
         ? "partly set: SUPABASE_SERVICE_ROLE_KEY missing"
         : "off (demo mode only)",
     push: pushConfigured() ? "set (notifications on)" : "off",
+    sms: smsProvider() ?? "off (optional: safety alerts by SMS)",
     anthropic: process.env.ANTHROPIC_API_KEY ? "set" : "off (optional)",
     vercelEnv: process.env.VERCEL_ENV ?? "local",
     commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,

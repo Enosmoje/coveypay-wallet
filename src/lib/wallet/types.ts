@@ -104,6 +104,31 @@ export type WalletSettings = {
   /** Ask "Approve this purchase?" before every online card payment (3-D Secure style). */
   confirmOnline: boolean;
   budgets?: Budget[];
+  /** Safety PIN, duress mode and unusual-spending alerts. Server-only: never sent to the browser. */
+  safety?: SafetyState;
+};
+
+/**
+ * Protection against forced spending (e.g. express kidnapping).
+ * PINs are stored only as salted scrypt hashes.
+ */
+export type SafetyState = {
+  pinHash?: string;
+  /** The secret "I'm in danger" PIN. Works like the normal PIN but silently starts safety mode. */
+  safetyPinHash?: string;
+  /** Balance shown (and spendable) in safety mode. */
+  decoyCents?: number;
+  pinFails?: number;
+  pinLockedUntil?: number;
+  /** Share the phone's location with safety contacts in an emergency (permission asked at setup). */
+  locationOptIn?: boolean;
+  /** Tell safety contacts about unusual spending. Default on. */
+  anomalyAlerts?: boolean;
+  lastAnomalyAt?: number;
+  /** Which warning signs the last alert reported, so a NEW sign isn't held back by the cool-down. */
+  lastAnomalyCodes?: string[];
+  /** Set while safety mode (duress) is on. */
+  duress?: { since: number; decoyLeftCents: number };
 };
 
 export type WalletState = {

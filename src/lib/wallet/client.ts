@@ -8,7 +8,7 @@ export type WalletSnapshot = {
   ledger: LedgerEntry[];
   fx: FxQuote;
   security: { fresh: boolean; hasPasskeys: boolean };
-  settings: { confirmOnline: boolean; budgets: Budget[] };
+  settings: { confirmOnline: boolean; budgets: Budget[]; safety: PublicSafety };
   account: { mode: "account"; email: string | null; name: string } | { mode: "demo"; accountsAvailable: boolean };
 };
 
@@ -26,7 +26,11 @@ export type PurchaseConfirm = {
   card: { label: string; panLast4: string; cardType: "STANDARD" | "SINGLE_USE" };
   stepUpReasons: string[];
   budgetNotes?: string[];
+  /** An app PIN is set: approving needs it. */
+  pinRequired?: boolean;
 };
+
+export type PublicSafety = { pinSet: boolean; decoyCents: number; locationOptIn: boolean; anomalyAlerts: boolean };
 
 export type PurchaseResponse =
   | ({ outcome: "approved" | "declined"; entry: LedgerEntry; scan: ScanResult | null; budgetAlerts?: BudgetAlert[] } & WalletSnapshot)

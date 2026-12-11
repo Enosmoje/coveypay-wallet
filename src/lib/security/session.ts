@@ -31,6 +31,8 @@ export type SecurityState = {
   passkeyAt?: number;
   faceAt?: number;
   eyeAt?: number;
+  /** Last correct app PIN (normal or Safety PIN: they look the same here). */
+  pinAt?: number;
 };
 
 const YEAR = 60 * 60 * 24 * 365;

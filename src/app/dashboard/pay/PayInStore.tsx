@@ -7,6 +7,7 @@ import { CheckCircle2, Info, Monitor, QrCode, ScanLine, Store, XCircle } from "l
 import { Badge, Button, Card } from "@/components/ui";
 import { QrScanner, extractPosToken } from "@/components/pay/QrScanner";
 import { useWallet } from "@/components/wallet/WalletProvider";
+import { PinInput } from "@/components/security/PinInput";
 import { centsToZar } from "@/lib/money";
 import type { LedgerEntry } from "@/lib/wallet/types";
 
@@ -25,6 +26,7 @@ export function PayInStore() {
   const { data, act, stepUp, toast } = useWallet();
   const [phase, setPhase] = useState<"idle" | "scanning" | "loading" | "review" | "paying" | "paid" | "declined">("idle");
   const [token, setToken] = useState<string | null>(null);
+  const [pin, setPin] = useState("");
   const [req, setReq] = useState<Req | null>(null);
   const [cardId, setCardId] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -67,19 +69,23 @@ export function PayInStore() {
     return () => clearInterval(t);
   }, [phase, req]);
 
+  const needPin = !!data?.settings.safety?.pinSet;
+
   async function pay() {
     if (!token) return;
+    if (needPin && pin.length < 4) return;
     setErr(null);
     setPhase("paying");
+    const withPin = needPin ? { pin } : {};
     try {
-      let r = await act<PayResp>("payInStore", { requestToken: token, cardId });
+      let r = await act<PayResp>("payInStore", { requestToken: token, cardId, ...withPin });
       if (r.outcome === "step_up") {
         const ok = await stepUp(r.reasons ?? []);
         if (!ok) {
           setPhase("review");
           return;
         }
-        r = await act<PayResp>("payInStore", { requestToken: token, cardId });
+        r = await act<PayResp>("payInStore", { requestToken: token, cardId, ...withPin });
       }
       if (r.entry) {
         setResult({ entry: r.entry, receipt: r.receipt ?? null });
@@ -100,6 +106,7 @@ export function PayInStore() {
   }
 
   const reset = () => {
+    setPin("");
     setPhase("idle");
     setToken(null);
     setReq(null);
@@ -177,12 +184,17 @@ export function PayInStore() {
             {data && <p className="mt-1.5 text-xs text-slate-500">Wallet balance {centsToZar(data.wallet.balanceZarCents)}</p>}
           </div>
           {req.amountCents >= 2_000_00 && <p className="text-xs text-amber-700">R 2,000 or more: you&apos;ll be asked for fingerprint or face.</p>}
-          {err && <p className="text-sm text-rose-600">{err}</p>}
+          {needPin && <PinInput id="store-pin" label="Your PIN" value={pin} onChange={setPin} onEnter={pay} />}
+          {err && (
+            <p role="alert" className="text-sm text-rose-600">
+              {err}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" size="lg" onClick={reset} disabled={phase === "paying"}>
               Cancel
             </Button>
-            <Button variant="emerald" size="lg" onClick={pay} loading={phase === "paying"} disabled={!cardId || left === 0}>
+            <Button variant="emerald" size="lg" onClick={pay} loading={phase === "paying"} disabled={!cardId || left === 0 || (needPin && pin.length < 4)}>
               Pay {centsToZar(req.amountCents)}
             </Button>
           </div>

@@ -147,3 +147,23 @@ export async function preparePush(payload: PushPayload, opts: { skipThisDevice?:
     }
   };
 }
+
+/** Send to an explicit list of subscriptions (e.g. a safety contact's phones). Returns the endpoints that are gone. */
+export async function sendToSubscriptions(subs: PushSub[], payload: PushPayload): Promise<string[]> {
+  if (!pushConfigured() || !subs.length) return [];
+  setup();
+  const body = JSON.stringify(payload);
+  const gone: string[] = [];
+  await Promise.allSettled(
+    subs.map((s) =>
+      webpush
+        .sendNotification(s, body, { TTL: 3600, urgency: payload.urgent ? "high" : "normal", timeout: 5000 })
+        .catch((e: { statusCode?: number }) => {
+          if (e?.statusCode === 404 || e?.statusCode === 410) gone.push(s.endpoint);
+        }),
+    ),
+  );
+  return gone;
+}
+
+export const isValidSubscription = (s: unknown): s is PushSub => validSub(s);

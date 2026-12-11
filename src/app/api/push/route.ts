@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { listSubscriptions, preparePush, pushConfigured, removeSubscription, saveSubscription } from "@/lib/push";
-import { currentAccount } from "@/lib/supabase/server";
-import { isUnlocked } from "@/lib/security/session";
+import { lockedResponse } from "@/lib/security/lock";
+import { loadState } from "@/lib/wallet/store";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -27,9 +27,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!pushConfigured()) return NextResponse.json({ error: "Notifications aren't set up on this server yet." }, { status: 503 });
   if (!rateLimit(`push:${clientKey(req)}`, 20, 60_000)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
-  if ((await currentAccount()) && !(await isUnlocked())) {
-    return NextResponse.json({ locked: true, error: "Verify it's you first." }, { status: 423 });
-  }
+  const locked = await lockedResponse(await loadState());
+  if (locked) return locked;
   const body = await req.json().catch(() => ({}));
   try {
     if (body.op === "subscribe") {

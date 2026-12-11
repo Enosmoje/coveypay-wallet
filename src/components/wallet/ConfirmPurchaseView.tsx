@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BellRing, Check, Fingerprint, Globe2, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui";
+import { PinInput } from "@/components/security/PinInput";
 import { ScanReport } from "@/components/scam/ScamScanner";
 import { centsToUsd, centsToZar } from "@/lib/money";
 import type { PurchaseConfirm, ScanResult } from "@/lib/wallet/client";
@@ -24,11 +25,14 @@ export function ConfirmPurchaseView({
   scan: ScanResult | null;
   busy: string | null;
   error: string | null;
-  onApprove: () => void;
+  onApprove: (pin?: string) => void;
   onReject: () => void;
   onExpired: () => void;
 }) {
   const [left, setLeft] = useState(c.expiresInSec);
+  const [pin, setPin] = useState("");
+  const needPin = !!c.pinRequired;
+  const approve = () => onApprove(needPin ? pin : undefined);
 
   useEffect(() => {
     setLeft(c.expiresInSec);
@@ -120,13 +124,19 @@ export function ConfirmPurchaseView({
         You can also approve from the notification on your phone.
       </p>
 
-      {error && <p className="text-center text-sm text-rose-600">{error}</p>}
+      {needPin && <PinInput id="approve-pin" label="Your PIN" value={pin} onChange={setPin} onEnter={approve} />}
+
+      {error && (
+        <p role="alert" className="text-center text-sm text-rose-600">
+          {error}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" size="lg" onClick={onReject} disabled={!!busy} className="border-rose-200 text-rose-700 hover:bg-rose-50">
           <X className="h-4 w-4" /> Decline
         </Button>
-        <Button variant="emerald" size="lg" onClick={onApprove} loading={busy === "Approving…"} disabled={!!busy}>
+        <Button variant="emerald" size="lg" onClick={approve} loading={busy === "Approving…"} disabled={!!busy || (needPin && pin.length < 4)}>
           {risky ? <Fingerprint className="h-4 w-4" /> : <Check className="h-4 w-4" />} Approve
         </Button>
       </div>

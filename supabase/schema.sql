@@ -201,3 +201,40 @@ revoke execute on function public.save_wallet_state(uuid, int, bigint, jsonb, js
   from public, anon, authenticated;
 revoke execute on function public.ledger_is_append_only() from public, anon, authenticated;
 grant execute on function public.save_wallet_state(uuid, int, bigint, jsonb, jsonb, text[], jsonb, jsonb) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Safety contacts (guardians) and the alerts they receive (Safety PIN,
+-- unusual spending). Server-only via the service role; no browser access.
+-- The Safety PIN itself lives (hashed) in wallets.settings.safety.
+-- ---------------------------------------------------------------------------
+create table if not exists public.safety_contacts (
+  id uuid primary key default gen_random_uuid(),
+  owner_key text not null check (char_length(owner_key) between 8 and 64),
+  owner_name text not null check (char_length(owner_name) between 1 and 60),
+  name text not null check (char_length(name) between 1 and 60),
+  relation text check (relation is null or char_length(relation) <= 40),
+  phone text check (phone is null or phone ~ '^\+\d{10,15}$'),
+  token_hash text not null unique check (char_length(token_hash) = 64),
+  push_subs jsonb not null default '[]'::jsonb check (jsonb_typeof(push_subs) = 'array'),
+  accepted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists safety_contacts_owner_idx on public.safety_contacts (owner_key);
+
+create table if not exists public.safety_alerts (
+  id uuid primary key default gen_random_uuid(),
+  owner_key text not null check (char_length(owner_key) between 8 and 64),
+  kind text not null check (kind in ('DURESS', 'ANOMALY', 'SAFE', 'TEST', 'PIN_LOCK')),
+  title text not null check (char_length(title) <= 120),
+  body text not null check (char_length(body) <= 600),
+  lat double precision check (lat is null or lat between -90 and 90),
+  lng double precision check (lng is null or lng between -180 and 180),
+  accuracy_m integer check (accuracy_m is null or accuracy_m >= 0),
+  created_at timestamptz not null default now()
+);
+create index if not exists safety_alerts_owner_idx on public.safety_alerts (owner_key, created_at desc);
+
+alter table public.safety_contacts enable row level security;
+alter table public.safety_alerts enable row level security;
+revoke all on public.safety_contacts from anon, authenticated;
+revoke all on public.safety_alerts from anon, authenticated;

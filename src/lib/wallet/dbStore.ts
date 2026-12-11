@@ -1,7 +1,7 @@
 import "server-only";
 import { adminClient, type Account } from "@/lib/supabase/server";
 import { WalletError, seedState } from "./engine";
-import type { Budget, LedgerEntry, SpendCounters, VirtualCard, WalletState } from "./types";
+import type { Budget, LedgerEntry, SafetyState, SpendCounters, VirtualCard, WalletState } from "./types";
 
 /**
  * Account mode: the wallet lives in Supabase Postgres. Reads use the
@@ -17,7 +17,7 @@ type WalletRow = {
   owner_name: string;
   balance_zar_cents: number;
   counters: SpendCounters | Record<string, never>;
-  settings: { confirmOnline?: boolean; budgets?: Budget[] } | null;
+  settings: { confirmOnline?: boolean; budgets?: Budget[]; safety?: SafetyState } | null;
   used_request_ids: string[] | null;
   version: number;
   created_at: string;
@@ -181,7 +181,7 @@ export async function dbLoad(account: Account): Promise<WalletState> {
       currency: "ZAR",
       balanceZarCents: Number(w.balance_zar_cents),
       counters: w.counters as SpendCounters,
-      settings: { confirmOnline: w.settings?.confirmOnline ?? true, budgets: w.settings?.budgets ?? [] },
+      settings: { ...(w.settings ?? {}), confirmOnline: w.settings?.confirmOnline ?? true, budgets: w.settings?.budgets ?? [] },
       usedRequestIds: w.used_request_ids ?? [],
       version: w.version,
       createdAt: ms(w.created_at),
