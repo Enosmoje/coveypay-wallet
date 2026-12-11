@@ -24,6 +24,7 @@ import { getUsdZar } from "@/lib/fx";
 import { stepUpStatus } from "@/lib/security/stepUp";
 import { getOrCreateUser, markVerified, SENSITIVE_WINDOW_MS } from "@/lib/security/session";
 import { lockedResponse } from "@/lib/security/lock";
+import { claimIncoming } from "@/lib/receive/claim";
 import { checkPin, pinIsSet, publicSafety } from "@/lib/safety/pin";
 import { duressDecline, isDuress, maskForDuress, spendDecoy } from "@/lib/safety/duress";
 import { afterPayment, ownerPushQuiet, pinLockedAlert, runSafetyScope, startDuress } from "@/lib/safety/guard";
@@ -117,10 +118,12 @@ async function snapshot(state: WalletState) {
 
 /** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status, settings */
 export async function GET() {
-  const state = await loadState();
-  const locked = await lockedResponse(state);
+  const loaded = await loadState();
+  const locked = await lockedResponse(loaded);
   if (locked) return locked;
-  return NextResponse.json(await snapshot(state));
+  // Money other people sent since the wallet last loaded.
+  const { state, received } = await claimIncoming(loaded);
+  return NextResponse.json({ ...(await snapshot(state)), received: isDuress(state) ? [] : received });
 }
 
 /**
@@ -142,9 +145,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   }
   const body = await req.json().catch(() => ({}));
-  const loaded = await loadState();
-  const locked = await lockedResponse(loaded);
+  const raw = await loadState();
+  const locked = await lockedResponse(raw);
   if (locked) return locked;
+  const { state: loaded } = await claimIncoming(raw);
   return runSafetyScope(isDuress(loaded), () => handle(body, loaded));
 }
 

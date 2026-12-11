@@ -181,6 +181,38 @@ export function deposit(state: WalletState, method: DepositMethod, amountCents: 
   };
 }
 
+/** Money someone else sent to this wallet (pay link, PayShap ID or EFT reference). */
+export function receiveFunds(
+  state: WalletState,
+  inc: { id: string; amountCents: number; payerName: string; reference: string | null; method: "PAYSHAP" | "INSTANT_EFT"; createdAt: number },
+): WalletState {
+  const amt = Math.trunc(inc.amountCents);
+  if (!Number.isSafeInteger(amt) || amt <= 0) return state;
+  const entry: LedgerEntry = {
+    id: randomUUID(),
+    cardId: null,
+    type: "DEPOSIT",
+    merchantName: `From ${inc.payerName}${inc.reference ? ` · ${inc.reference}` : ""}`.slice(0, 60),
+    merchantUrl: null,
+    category: "Money received",
+    method: inc.method,
+    originalCurrency: "ZAR",
+    originalAmountCents: amt,
+    fxRate: null,
+    fxFeeZarCents: 0,
+    zarAmountCents: amt,
+    status: "COMPLETED",
+    declineReason: null,
+    requestId: inc.id,
+    createdAt: Date.now(),
+  };
+  return {
+    ...state,
+    wallet: { ...state.wallet, balanceZarCents: state.wallet.balanceZarCents + amt },
+    ledger: [entry, ...state.ledger],
+  };
+}
+
 // ---------- purchases ----------
 
 export type PurchaseInput = {

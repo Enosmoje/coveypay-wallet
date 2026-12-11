@@ -7,6 +7,7 @@ import { pushHeaders } from "@/lib/pushClient";
 import { locationHeaders } from "@/lib/safety/clientLocation";
 import { StepUpDialog } from "./StepUpDialog";
 import { cn } from "@/lib/cn";
+import { centsToZar } from "@/lib/money";
 
 type Toast = { id: number; tone: "ok" | "err"; text: string };
 
@@ -53,7 +54,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setData(null);
     } else if (res.ok) {
       setLocked(false);
-      setData(await res.json());
+      const j = await res.json();
+      setData(j);
+      // Money someone sent since the wallet last loaded.
+      for (const e of (j.received ?? []) as { zarAmountCents: number; merchantName: string }[]) {
+        toastRef.current?.(`${centsToZar(e.zarAmountCents)} received ${e.merchantName.replace(/^From /, "from ")}`);
+      }
     }
     setLoading(false);
   }, []);
@@ -84,11 +90,22 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     return json as T;
   }, []);
 
+  const toastRef = useRef<((text: string) => void) | null>(null);
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, tone, text }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
   }, []);
+  toastRef.current = toast;
+
+  // Pick up money received while the app was in the background.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
   const stepUp = useCallback((reasons: string[]) => {
     setStepUpReq(reasons);

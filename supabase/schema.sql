@@ -238,3 +238,32 @@ alter table public.safety_contacts enable row level security;
 alter table public.safety_alerts enable row level security;
 revoke all on public.safety_contacts from anon, authenticated;
 revoke all on public.safety_alerts from anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Money in from other people: each wallet's pay code (link / QR / PayShap ID /
+-- EFT reference) and payments waiting to be credited to the recipient's wallet.
+-- ---------------------------------------------------------------------------
+create table if not exists public.receive_links (
+  code text primary key check (code ~ '^[A-HJ-NP-Z2-9]{8}$'),
+  owner_key text not null unique check (char_length(owner_key) between 8 and 64),
+  display_name text not null check (char_length(display_name) between 1 and 60),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.incoming_payments (
+  id uuid primary key default gen_random_uuid(),
+  recipient_key text not null check (char_length(recipient_key) between 8 and 64),
+  amount_cents bigint not null check (amount_cents between 100 and 5000000),
+  payer_name text not null check (char_length(payer_name) between 2 and 40),
+  reference text check (reference is null or char_length(reference) <= 40),
+  method text not null check (method in ('PAYSHAP', 'INSTANT_EFT')),
+  status text not null default 'PENDING' check (status in ('PENDING', 'CLAIMED')),
+  created_at timestamptz not null default now(),
+  claimed_at timestamptz
+);
+create index if not exists incoming_payments_pending_idx on public.incoming_payments (recipient_key, status, created_at);
+
+alter table public.receive_links enable row level security;
+alter table public.incoming_payments enable row level security;
+revoke all on public.receive_links from anon, authenticated;
+revoke all on public.incoming_payments from anon, authenticated;

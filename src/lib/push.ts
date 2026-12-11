@@ -167,3 +167,14 @@ export async function sendToSubscriptions(subs: PushSub[], payload: PushPayload)
 }
 
 export const isValidSubscription = (s: unknown): s is PushSub => validSub(s);
+
+/** Push subscriptions of a signed-in account, for notifying them from someone else's request (e.g. money received). */
+export async function accountSubscriptions(userId: string): Promise<PushSub[]> {
+  if (!pushConfigured()) return [];
+  const { data } = await adminClient()
+    .from("push_subscriptions")
+    .select("endpoint, p256dh, auth")
+    .eq("user_id", userId)
+    .returns<{ endpoint: string; p256dh: string; auth: string }[]>();
+  return (data ?? []).map((r) => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }));
+}
