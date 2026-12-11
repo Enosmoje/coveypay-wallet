@@ -133,7 +133,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </footer>
 
       {/* Mobile bottom nav */}
-      <nav aria-label="Main (bottom)" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      {/* Solid (no backdrop blur) and on its own GPU layer: phone browsers can drop a blurred
+          fixed bar while the page repaints, until the user scrolls. */}
+      <nav
+        aria-label="Main (bottom)"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.06)] [backface-visibility:hidden] [transform:translate3d(0,0,0)] md:hidden"
+      >
         <div className="grid grid-cols-6">
           {NAV.map(({ href, label, icon: Icon, fg, pill, bar }) => {
             const on = active(href);
