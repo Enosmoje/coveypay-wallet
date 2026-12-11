@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ChevronRight, Flame, Globe2, Plus, QrCode, ScanSearch, ShoppingCart, Siren } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Flame, Globe2, Plus, QrCode, ScanSearch, ShoppingCart, Siren } from "lucide-react";
 import { Card } from "@/components/ui";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { TopUpDialog } from "@/components/wallet/TopUpDialog";
@@ -25,9 +25,10 @@ export default function WalletHome() {
 
   const actions = [
     { label: "Add ZAR", icon: Plus, onClick: () => setTopUp(true), tint: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+    { label: "Send", icon: ArrowUpRight, href: "/dashboard/send", tint: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
     { label: "Receive", icon: ArrowDownLeft, href: "/dashboard/receive", tint: "bg-sky-50 text-sky-700 ring-sky-200" },
     { label: "Pay in store", icon: QrCode, href: "/dashboard/pay", tint: "bg-lagoon-100 text-lagoon-700 ring-lagoon-300" },
-    { label: "Test purchase", icon: ShoppingCart, onClick: () => setCheckoutOpen(true), tint: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
+    { label: "Test purchase", icon: ShoppingCart, onClick: () => setCheckoutOpen(true), tint: "bg-rose-50 text-rose-700 ring-rose-200" },
     { label: "Burnable card", icon: Flame, href: "/dashboard/cards?new=single", tint: "bg-amber-50 text-amber-700 ring-amber-200" },
     { label: "Scan a store", icon: ScanSearch, href: "/dashboard/scanner", tint: "bg-violet-50 text-violet-700 ring-violet-200" },
   ];
@@ -68,7 +69,7 @@ export default function WalletHome() {
         </div>
       </section>
 
-      <div className="grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-6">
+      <div className="grid grid-cols-4 gap-x-1.5 gap-y-3 sm:grid-cols-7">
         {actions.map((a) => {
           const inner = (
             <>

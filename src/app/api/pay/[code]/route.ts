@@ -3,9 +3,7 @@ import { createIncoming, linkByCode, RECEIVE_MAX_CENTS, RECEIVE_MIN_CENTS } from
 import { WalletError } from "@/lib/wallet/engine";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
 import { shortCode } from "@/lib/security/signed";
-import { accountSubscriptions, sendToSubscriptions } from "@/lib/push";
-import { adminClient, supabaseConfigured } from "@/lib/supabase/server";
-import { centsToZar } from "@/lib/money";
+import { notifyRecipient } from "@/lib/receive/notify";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,20 +22,6 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const link = await linkByCode((await params).code);
   if (!link) return NextResponse.json({ error: "This pay link doesn't exist. Check it with the person you're paying." }, { status: 404 });
   return NextResponse.json({ displayName: link.displayName, minCents: RECEIVE_MIN_CENTS, maxCents: RECEIVE_MAX_CENTS });
-}
-
-/** Tell a signed-in recipient straight away (unless their wallet is in safety mode). */
-async function notifyRecipient(ownerKey: string, amountCents: number, payerName: string) {
-  if (!supabaseConfigured() || !/^[0-9a-f-]{36}$/.test(ownerKey)) return;
-  const { data } = await adminClient().from("wallets").select("settings").eq("user_id", ownerKey).maybeSingle<{ settings: { safety?: { duress?: unknown } } | null }>();
-  if (!data || data.settings?.safety?.duress) return;
-  const subs = await accountSubscriptions(ownerKey);
-  await sendToSubscriptions(subs, {
-    title: `${centsToZar(amountCents)} received from ${payerName}`,
-    body: "It's in your CoveyPay wallet now.",
-    url: "/dashboard/receive",
-    tag: `in-${ownerKey.slice(0, 8)}-${Date.now()}`,
-  });
 }
 
 export async function POST(req: NextRequest, { params }: Ctx) {

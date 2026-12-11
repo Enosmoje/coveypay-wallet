@@ -95,7 +95,9 @@ export async function afterPayment(
     await queue(
       "DURESS",
       next,
-      `${name}: ${entry.status === "COMPLETED" ? "paid" : "tried to pay"} ${amount} at ${entry.merchantName}`,
+      entry.category === "Money sent"
+        ? `${name}: ${entry.status === "COMPLETED" ? "sent" : "tried to send"} ${amount} ${entry.merchantName.replace(/^To /, "to ")}`
+        : `${name}: ${entry.status === "COMPLETED" ? "paid" : "tried to pay"} ${amount} at ${entry.merchantName}`,
       `${entry.channel === "IN_STORE" ? "In a shop" : "Online"}. ${entry.status === "COMPLETED" ? "Approved" : `Declined (${entry.declineReason})`}. Safety mode is still on: ${centsToZar(decoyLeft(next))} of the safety balance left.`,
     );
     return { state: next, flags: [] };
@@ -115,7 +117,7 @@ export async function afterPayment(
     "ANOMALY",
     next,
     `Unusual spending on ${name}'s wallet`,
-    `${flags.map((f) => f.text).join("; ")}. Latest: ${amount} at ${entry.merchantName} (${entry.status === "COMPLETED" ? "approved" : "declined"}). Check that ${name} is OK.`,
+    `${flags.map((f) => f.text).join("; ")}. Latest: ${amount} ${entry.category === "Money sent" ? entry.merchantName.replace(/^To /, "to ") : `at ${entry.merchantName}`} (${entry.status === "COMPLETED" ? "approved" : "declined"}). Check that ${name} is OK.`,
   );
   const codes = recent ? [...new Set([...(sf.lastAnomalyCodes ?? []), ...flags.map((f) => f.code)])] : flags.map((f) => f.code);
   return { state: withSafety(next, { lastAnomalyAt: now, lastAnomalyCodes: codes }), flags: flags.map((f) => f.text) };

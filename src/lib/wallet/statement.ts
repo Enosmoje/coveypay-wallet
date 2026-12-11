@@ -6,7 +6,7 @@ export type StatementRow = {
   date: number;
   description: string;
   category: string;
-  channel: "Online" | "In store" | "Top-up";
+  channel: "Online" | "In store" | "Top-up" | "Received" | "Sent";
   card: string | null;
   originalCurrency: "ZAR" | "USD";
   originalAmountCents: number;
@@ -85,7 +85,8 @@ export function buildStatement(
       date: e.createdAt,
       description: e.merchantName,
       category: e.category,
-      channel: e.type === "DEPOSIT" ? "Top-up" : e.channel === "IN_STORE" ? "In store" : "Online",
+      channel:
+        e.category === "Money received" ? "Received" : e.category === "Money sent" ? "Sent" : e.type === "DEPOSIT" ? "Top-up" : e.channel === "IN_STORE" ? "In store" : "Online",
       card: cardName(e.cardId),
       originalCurrency: e.originalCurrency,
       originalAmountCents: e.originalAmountCents,

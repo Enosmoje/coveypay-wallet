@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import {
   createCard,
   deposit,
+  transferOut,
   getSettings,
   isRequestUsed,
   markRequestUsed,
@@ -25,6 +26,8 @@ import { stepUpStatus } from "@/lib/security/stepUp";
 import { getOrCreateUser, markVerified, SENSITIVE_WINDOW_MS } from "@/lib/security/session";
 import { lockedResponse } from "@/lib/security/lock";
 import { claimIncoming } from "@/lib/receive/claim";
+import { cancelHeld, createIncoming, displayNameOf, linkByCode, parseRecipient, releaseHeld } from "@/lib/receive/store";
+import { notifyRecipient } from "@/lib/receive/notify";
 import { checkPin, pinIsSet, publicSafety } from "@/lib/safety/pin";
 import { duressDecline, isDuress, maskForDuress, spendDecoy } from "@/lib/safety/duress";
 import { afterPayment, ownerPushQuiet, pinLockedAlert, runSafetyScope, startDuress } from "@/lib/safety/guard";
@@ -266,6 +269,18 @@ async function handle(body: any, loaded: WalletState) {
       case "purchase":
         return await onlinePurchase(state, body);
 
+      case "lookupRecipient": {
+        const code = parseRecipient(body.to);
+        if (!code) throw new WalletError("Paste their CoveyPay pay link, pay code or PayShap ID.");
+        const link = await linkByCode(code);
+        if (!link) throw new WalletError("No CoveyPay wallet has that code. Check it with them.");
+        if (link.ownerKey === (await getOrCreateUser()).id) throw new WalletError("That's your own pay code.");
+        return NextResponse.json({ code: link.code, displayName: link.displayName });
+      }
+
+      case "sendMoney":
+        return await sendMoney(state, body);
+
       case "rejectPurchase": {
         const user = await getOrCreateUser();
         const t = verify<ConfirmToken>(body.confirmToken);
@@ -353,6 +368,68 @@ async function handle(body: any, loaded: WalletState) {
     console.error("[wallet]", e);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
   }
+}
+
+/**
+ * Wallet to wallet. The recipient's credit is recorded first as HELD, then the
+ * sender's wallet is debited, then the credit is released. If the debit fails,
+ * the credit is cancelled, so money is never created or lost in between.
+ */
+async function sendMoney(stateIn: WalletState, body: Record<string, unknown>) {
+  const user = await getOrCreateUser();
+  const code = parseRecipient(body.to);
+  const link = code ? await linkByCode(code) : null;
+  if (!link) throw new WalletError("Choose who you're sending to first.");
+  if (link.ownerKey === user.id) throw new WalletError("You can't send money to yourself.");
+  const amount = Math.trunc(Number(body.amountCents));
+  const reference = typeof body.reference === "string" ? body.reference.trim().slice(0, 40) : "";
+
+  const gate = await pinGate(stateIn, body);
+  if ("response" in gate) return gate.response;
+  let state = gate.state;
+
+  const su = await stepUpStatus();
+  const requestId = randomId(12);
+  const before = state;
+  const out = transferOut(
+    state,
+    { amountCents: amount, toName: link.displayName, reference, requestId },
+    { stepUpFresh: su.fresh, forceDecline: Number.isSafeInteger(amount) && amount > 0 ? duressDecline(state, amount) ?? undefined : undefined },
+  );
+
+  if (out.kind === "step_up") {
+    if (gate.changed) await saveState(state);
+    return NextResponse.json({ outcome: "step_up", reasons: out.reasons, totalZarCents: out.totalZarCents });
+  }
+  if (out.kind === "declined") {
+    state = (await afterPayment(before, out.entry, out.state)).state;
+    await saveState(state);
+    return NextResponse.json({ outcome: "declined", entry: out.entry, ...(await snapshot(state)) });
+  }
+
+  const senderName = displayNameOf(state.wallet.ownerName);
+  const held = await createIncoming(link, { amountCents: amount, payerName: senderName, reference, method: "COVEYPAY" }, { held: true, senderKey: user.id });
+  let next = spendDecoy(out.state, amount);
+  next = (await afterPayment(before, out.entry, next)).state;
+  try {
+    await saveState(next);
+  } catch (e) {
+    await cancelHeld(held.id);
+    throw e;
+  }
+  await releaseHeld(held.id);
+  after(() => notifyRecipient(link.ownerKey, amount, senderName).catch((e) => console.warn("[send] push:", e.message)));
+  await notify(
+    { title: `Sent ${centsToZar(amount)} to ${link.displayName}`, body: `Balance ${centsToZar(next.wallet.balanceZarCents)}. Wasn't you? Freeze your cards and contact us.`, url: "/dashboard", tag: `send-${requestId}` },
+    { skipThisDevice: true },
+  );
+  return NextResponse.json({
+    outcome: "approved",
+    entry: out.entry,
+    to: link.displayName,
+    receipt: shortCode(held.id),
+    ...(await snapshot(next)),
+  });
 }
 
 /** Sensitive actions need a fingerprint / face / eye check from the last 2 minutes. */

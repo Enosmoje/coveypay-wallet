@@ -149,11 +149,12 @@ const METHOD_NAME: Record<DepositMethod, string> = {
   PAYSHAP: "PayShap top-up",
   INSTANT_EFT: "Instant EFT top-up",
   BANK_TRANSFER: "Bank transfer top-up",
+  COVEYPAY: "CoveyPay transfer",
 };
 
 export function deposit(state: WalletState, method: DepositMethod, amountCents: number): WalletState {
   const amt = Math.trunc(amountCents);
-  if (!METHOD_NAME[method]) throw new WalletError("Choose a top-up method.");
+  if (!METHOD_NAME[method] || method === "COVEYPAY") throw new WalletError("Choose a top-up method.");
   if (!Number.isSafeInteger(amt) || amt < TOPUP_MIN_CENTS || amt > TOPUP_MAX_CENTS) {
     throw new WalletError(`Top-ups must be between ${centsToZar(TOPUP_MIN_CENTS)} and ${centsToZar(TOPUP_MAX_CENTS)}.`);
   }
@@ -184,7 +185,7 @@ export function deposit(state: WalletState, method: DepositMethod, amountCents: 
 /** Money someone else sent to this wallet (pay link, PayShap ID or EFT reference). */
 export function receiveFunds(
   state: WalletState,
-  inc: { id: string; amountCents: number; payerName: string; reference: string | null; method: "PAYSHAP" | "INSTANT_EFT"; createdAt: number },
+  inc: { id: string; amountCents: number; payerName: string; reference: string | null; method: "PAYSHAP" | "INSTANT_EFT" | "COVEYPAY"; createdAt: number },
 ): WalletState {
   const amt = Math.trunc(inc.amountCents);
   if (!Number.isSafeInteger(amt) || amt <= 0) return state;
@@ -210,6 +211,84 @@ export function receiveFunds(
     ...state,
     wallet: { ...state.wallet, balanceZarCents: state.wallet.balanceZarCents + amt },
     ledger: [entry, ...state.ledger],
+  };
+}
+
+// ---------- wallet-to-wallet transfers ----------
+
+export const TRANSFER_MIN_CENTS = 1_00;
+export const TRANSFER_MAX_CENTS = 50_000_00;
+export const SENT_CATEGORY = "Money sent";
+
+export type TransferOutcome =
+  | { kind: "approved"; entry: LedgerEntry; state: WalletState }
+  | { kind: "declined"; entry: LedgerEntry; state: WalletState }
+  | { kind: "step_up"; reasons: string[]; totalZarCents: number };
+
+/**
+ * Send money from this wallet to another CoveyPay wallet. Recorded as money
+ * out (so it counts in spending, statements and the unusual-spending rules).
+ * The receiving side is credited separately (see lib/receive).
+ */
+export function transferOut(
+  stateIn: WalletState,
+  input: { amountCents: number; toName: string; reference?: string | null; requestId: string },
+  ctx: { stepUpFresh: boolean; forceDecline?: string },
+): TransferOutcome {
+  const state = rollCounters(stateIn);
+  const amt = Math.trunc(input.amountCents);
+  if (!Number.isSafeInteger(amt) || amt < TRANSFER_MIN_CENTS || amt > TRANSFER_MAX_CENTS) {
+    throw new WalletError(`Send between ${centsToZar(TRANSFER_MIN_CENTS)} and ${centsToZar(TRANSFER_MAX_CENTS)}.`);
+  }
+  const ref = input.reference?.trim() ? input.reference.trim().slice(0, 40) : null;
+  const base: Omit<LedgerEntry, "status" | "declineReason"> = {
+    id: randomUUID(),
+    cardId: null,
+    type: "PURCHASE",
+    merchantName: `To ${input.toName}${ref ? ` · ${ref}` : ""}`.slice(0, 60),
+    merchantUrl: null,
+    category: SENT_CATEGORY,
+    channel: "ONLINE",
+    requestId: input.requestId,
+    originalCurrency: "ZAR",
+    originalAmountCents: amt,
+    fxRate: null,
+    fxFeeZarCents: 0,
+    zarAmountCents: amt,
+    createdAt: Date.now(),
+  };
+  const decline = (reason: string): TransferOutcome => {
+    const entry: LedgerEntry = { ...base, status: "DECLINED", declineReason: reason };
+    return { kind: "declined", entry, state: { ...state, ledger: [entry, ...state.ledger] } };
+  };
+  if (ctx.forceDecline) return decline(ctx.forceDecline);
+  if (amt > state.wallet.balanceZarCents) return decline(`Insufficient funds (${centsToZar(state.wallet.balanceZarCents)} available)`);
+  for (const b of budgetsFor(state, SENT_CATEGORY)) {
+    if (b.category === BUDGET_ALL && b.strict && state.wallet.counters.monthCents + amt > b.limitCents) {
+      return decline(`Over your monthly total spending budget (${centsToZar(Math.max(0, b.limitCents - state.wallet.counters.monthCents))} left)`);
+    }
+  }
+  if (amt >= 2_000_00 && !ctx.stepUpFresh) return { kind: "step_up", reasons: ["Sending R 2,000.00 or more"], totalZarCents: amt };
+
+  const entry: LedgerEntry = { ...base, status: "COMPLETED", declineReason: null };
+  const c = state.wallet.counters;
+  return {
+    kind: "approved",
+    entry,
+    state: {
+      ...state,
+      wallet: {
+        ...state.wallet,
+        balanceZarCents: state.wallet.balanceZarCents - amt,
+        counters: {
+          ...c,
+          dayCents: c.dayCents + amt,
+          monthCents: c.monthCents + amt,
+          categoryMonth: { ...(c.categoryMonth ?? {}), [SENT_CATEGORY]: (c.categoryMonth?.[SENT_CATEGORY] ?? 0) + amt },
+        },
+      },
+      ledger: [entry, ...state.ledger],
+    },
   };
 }
 

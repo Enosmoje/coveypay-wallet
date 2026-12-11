@@ -18,7 +18,7 @@ import { WalletError } from "@/lib/wallet/engine";
 
 export const RECEIVE_MAX_CENTS = 50_000_00;
 export const RECEIVE_MIN_CENTS = 1_00;
-export type InMethod = "PAYSHAP" | "INSTANT_EFT";
+export type InMethod = "PAYSHAP" | "INSTANT_EFT" | "COVEYPAY";
 
 export type ReceiveLink = { code: string; ownerKey: string; displayName: string; createdAt: number };
 export type Incoming = {
@@ -28,9 +28,11 @@ export type Incoming = {
   payerName: string;
   reference: string | null;
   method: InMethod;
-  status: "PENDING" | "CLAIMED";
+  status: InStatus;
   createdAt: number;
 };
+/** HELD: a wallet-to-wallet transfer waiting for the sender's wallet to be debited. */
+export type InStatus = "HELD" | "PENDING" | "CLAIMED" | "CANCELLED";
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
@@ -55,7 +57,7 @@ type InRow = {
   payer_name: string;
   reference: string | null;
   method: InMethod;
-  status: "PENDING" | "CLAIMED";
+  status: InStatus;
   created_at: string;
 };
 const fromLink = (r: LinkRow): ReceiveLink => ({ code: r.code, ownerKey: r.owner_key, displayName: r.display_name, createdAt: Date.parse(r.created_at) });
@@ -106,7 +108,11 @@ export async function linkByCode(code: string): Promise<ReceiveLink | null> {
   return data ? fromLink(data) : null;
 }
 
-export async function createIncoming(link: ReceiveLink, input: { amountCents: unknown; payerName: unknown; reference?: unknown; method?: unknown }): Promise<Incoming> {
+export async function createIncoming(
+  link: ReceiveLink,
+  input: { amountCents: unknown; payerName: unknown; reference?: unknown; method?: unknown },
+  opts: { held?: boolean; senderKey?: string } = {},
+): Promise<Incoming> {
   const amount = Math.trunc(Number(input.amountCents));
   if (!Number.isSafeInteger(amount) || amount < RECEIVE_MIN_CENTS || amount > RECEIVE_MAX_CENTS) {
     throw new WalletError("Enter an amount between R 1.00 and R 50,000.00.");
@@ -114,7 +120,7 @@ export async function createIncoming(link: ReceiveLink, input: { amountCents: un
   const payerName = typeof input.payerName === "string" ? input.payerName.trim().replace(/\s+/g, " ").slice(0, 40) : "";
   if (payerName.length < 2) throw new WalletError("Enter your name so they know who paid.");
   const reference = typeof input.reference === "string" && input.reference.trim() ? input.reference.trim().replace(/\s+/g, " ").slice(0, 40) : null;
-  const method: InMethod = input.method === "INSTANT_EFT" ? "INSTANT_EFT" : "PAYSHAP";
+  const method: InMethod = input.method === "INSTANT_EFT" ? "INSTANT_EFT" : input.method === "COVEYPAY" && opts.senderKey ? "COVEYPAY" : "PAYSHAP";
   const inc: Incoming = {
     id: randomUUID(),
     recipientKey: link.ownerKey,
@@ -122,7 +128,7 @@ export async function createIncoming(link: ReceiveLink, input: { amountCents: un
     payerName,
     reference,
     method,
-    status: "PENDING",
+    status: opts.held ? "HELD" : "PENDING",
     createdAt: Date.now(),
   };
   if (!dbOn()) {
@@ -136,6 +142,8 @@ export async function createIncoming(link: ReceiveLink, input: { amountCents: un
     payer_name: payerName,
     reference,
     method,
+    status: inc.status,
+    sender_key: opts.senderKey ?? null,
   });
   if (error) throw new Error(`Payment not recorded: ${error.message}`);
   return inc;
@@ -172,7 +180,7 @@ export async function markClaimed(ids: string[]) {
 export async function recentIncoming(recipientKey: string, limit = 10): Promise<Incoming[]> {
   if (!dbOn()) {
     return mem.incoming
-      .filter((i) => i.recipientKey === recipientKey)
+      .filter((i) => i.recipientKey === recipientKey && (i.status === "PENDING" || i.status === "CLAIMED"))
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, limit);
   }
@@ -180,8 +188,40 @@ export async function recentIncoming(recipientKey: string, limit = 10): Promise<
     .from("incoming_payments")
     .select("*")
     .eq("recipient_key", recipientKey)
+    .in("status", ["PENDING", "CLAIMED"])
     .order("created_at", { ascending: false })
     .limit(limit)
     .returns<InRow[]>();
   return (data ?? []).map(fromIn);
+}
+
+/** A held transfer: the sender's wallet was debited, so the recipient may now be credited. */
+export async function releaseHeld(id: string) {
+  if (!dbOn()) {
+    const i = mem.incoming.find((x) => x.id === id && x.status === "HELD");
+    if (i) i.status = "PENDING";
+    return;
+  }
+  const { error } = await adminClient().from("incoming_payments").update({ status: "PENDING" }).eq("id", id).eq("status", "HELD");
+  if (error) throw new Error(`Transfer not released: ${error.message}`);
+}
+
+/** The sender's wallet couldn't be debited: the transfer never happened. */
+export async function cancelHeld(id: string) {
+  if (!dbOn()) {
+    const i = mem.incoming.find((x) => x.id === id && x.status === "HELD");
+    if (i) i.status = "CANCELLED";
+    return;
+  }
+  await adminClient().from("incoming_payments").update({ status: "CANCELLED" }).eq("id", id).eq("status", "HELD");
+}
+
+/** Finds a CoveyPay wallet from a pay link, a pay code or a PayShap ID like k7p3mq2x@coveypay. */
+export function parseRecipient(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  const m = t.match(/\/pay\/([A-Za-z0-9]{8})(?:[/?#]|$)/) ?? t.match(/^([A-Za-z0-9]{8})(?:@coveypay)?$/i) ?? t.match(/^CP-([A-Za-z0-9]{8})$/i);
+  if (!m) return null;
+  const code = m[1].toUpperCase();
+  return validCode(code) ? code : null;
 }

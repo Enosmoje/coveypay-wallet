@@ -146,6 +146,12 @@ export default function PayPage({ params }: { params: Promise<{ code: string }> 
                 <Button type="submit" variant="teal" size="lg" className="w-full" disabled={!validAmount || !validName}>
                   Continue
                 </Button>
+                <p className="text-center text-sm text-slate-600">
+                  Have CoveyPay?{" "}
+                  <Link href={`/dashboard/send?to=${encodeURIComponent(code)}`} className="font-medium text-lagoon-700 underline">
+                    Pay from your CoveyPay wallet
+                  </Link>
+                </p>
               </form>
             )}
 
