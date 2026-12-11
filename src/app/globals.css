@@ -73,6 +73,11 @@
 /* "Larger text" accessibility setting (Security → Accessibility). */
 html.cp-large-text { font-size: 112.5%; }
 
+/* Never let a page be wider than the phone: a sideways-scrolling page drags the fixed bottom bar along. */
+html, body { overflow-x: clip; max-width: 100%; }
+/* Grid boxes shrink to the screen instead of growing to their longest line (matters with larger text). */
+main .grid > * { min-width: 0; }
+
 /* Always-visible keyboard focus. */
 :where(a, button, input, select, textarea, [role="tab"], [role="switch"], summary):focus-visible {
   outline: 3px solid #1ba1b5;

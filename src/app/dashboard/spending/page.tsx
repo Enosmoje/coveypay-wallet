@@ -297,10 +297,10 @@ function Split({ rows, order }: { rows: Slice[]; order: [string, string] }) {
       <ul className="space-y-1.5 text-sm">
         {parts.map((p, i) => (
           <li key={p.key} className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: colors[i] }} aria-hidden />
-            <span className="flex-1 text-slate-700">{p.key}</span>
-            <span className="tabular-nums text-slate-900">{centsToZar(p.cents)}</span>
-            <span className="w-10 text-right text-xs tabular-nums text-slate-500">{p.pct.toFixed(0)}%</span>
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: colors[i] }} aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-slate-700">{p.key}</span>
+            <span className="shrink-0 whitespace-nowrap tabular-nums text-slate-900">{centsToZar(p.cents)}</span>
+            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-slate-500">{p.pct.toFixed(0)}%</span>
           </li>
         ))}
       </ul>

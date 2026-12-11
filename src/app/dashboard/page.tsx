@@ -37,25 +37,25 @@ export default function WalletHome() {
     <div className="space-y-5">
       <h1 className="sr-only">Wallet</h1>
       <section className="relative overflow-hidden rounded-3xl weave bg-gradient-to-br from-navy-900 via-navy-800 to-lagoon-700 p-5 text-white shadow-lg sm:p-6">
-        <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-lagoon-400/25 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-lagoon-400/25 blur-3xl" />
         <p className="text-sm text-silver-200">Available balance</p>
-        <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{centsToZar(wallet.balanceZarCents)}</p>
+        <p className="mt-1 whitespace-nowrap text-[clamp(1.75rem,9vw,2.25rem)] font-semibold leading-tight tracking-tight tabular-nums sm:text-5xl">{centsToZar(wallet.balanceZarCents)}</p>
         <p className="mt-1 text-xs text-white/80">ZAR wallet · {activeCards} active card{activeCards === 1 ? "" : "s"}</p>
 
-        <div className="mt-5 grid grid-cols-2 gap-3">
+        <div className="mt-5 grid grid-cols-2 gap-3 [&>*]:min-w-0">
           <div className="rounded-2xl bg-white/5 p-3">
             <p className="text-xs text-white/80">Spent today</p>
-            <p className="font-semibold tabular-nums">{centsToZar(c.dayKey === todayKey() ? c.dayCents : 0)}</p>
+            <p className="whitespace-nowrap text-[clamp(0.85rem,4vw,1rem)] font-semibold tabular-nums">{centsToZar(c.dayKey === todayKey() ? c.dayCents : 0)}</p>
           </div>
           <div className="rounded-2xl bg-white/5 p-3">
             <p className="text-xs text-white/80">Spent this month</p>
-            <p className="font-semibold tabular-nums">{centsToZar(c.monthCents)}</p>
+            <p className="whitespace-nowrap text-[clamp(0.85rem,4vw,1rem)] font-semibold tabular-nums">{centsToZar(c.monthCents)}</p>
           </div>
         </div>
 
         <div className="mt-3 rounded-2xl bg-white/5 p-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 text-white/90">
+          <div className="flex items-start justify-between gap-2 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5 text-white/90">
               <Globe2 className="h-3.5 w-3.5" /> SARB cross-border allowance {c.yearKey}
             </span>
             <span className="tabular-nums text-white/80">{sdaPct.toFixed(sdaPct < 1 ? 2 : 0)}%</span>
@@ -111,7 +111,7 @@ export default function WalletHome() {
 
       <InstallCard compact />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[1fr_1.2fr] [&>*]:min-w-0">
         <FxEstimator fx={fx} />
         <TransactionFeed ledger={ledger} cards={cards} limit={12} />
       </div>

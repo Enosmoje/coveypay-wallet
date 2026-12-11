@@ -54,11 +54,11 @@ export function BudgetsCard() {
 
   return (
     <Card className="p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <Target className="h-4 w-4 text-lagoon-600" /> Monthly budgets
         </h2>
-        <Button size="sm" variant="teal" onClick={() => setEdit("new")}>
+        <Button size="sm" variant="teal" className="shrink-0" onClick={() => setEdit("new")}>
           <Plus className="h-4 w-4" /> Add budget
         </Button>
       </div>

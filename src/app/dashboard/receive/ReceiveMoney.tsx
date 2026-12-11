@@ -116,12 +116,12 @@ export function ReceiveMoney() {
 
       <section aria-labelledby="link-h" className="space-y-4 rounded-2xl border border-mist-deep bg-white p-4 shadow-sm">
         <h2 id="link-h" className="font-semibold text-slate-900">Your pay link and QR code</h2>
-        <div className="mx-auto w-56 rounded-2xl border border-mist-deep bg-white p-2">
+        <div className="mx-auto w-56 max-w-full rounded-2xl border border-mist-deep bg-white p-2">
           {qr ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt={`QR code to pay ${info.displayName}`} width={208} height={208} className="h-52 w-52" />
+            <img src={qr} alt={`QR code to pay ${info.displayName}`} width={208} height={208} className="aspect-square h-auto w-full" />
           ) : (
-            <div className="grid h-52 w-52 place-items-center">
+            <div className="grid aspect-square w-full place-items-center">
               <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
             </div>
           )}

@@ -107,8 +107,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <p className="hidden text-sm text-silver-300 md:block">
             {data ? `Hi ${data.wallet.ownerName.split(" ")[0]} 👋` : ""}
           </p>
-          <Button size="sm" variant="teal" onClick={() => setCheckoutOpen(true)}>
-            <ShoppingCart className="h-4 w-4" /> Test purchase
+          <Button size="sm" variant="teal" className="shrink-0 whitespace-nowrap" onClick={() => setCheckoutOpen(true)} aria-label="Test purchase">
+            <ShoppingCart className="h-4 w-4" aria-hidden /> <span className="max-[380px]:hidden">Test purchase</span>
           </Button>
         </div>
       </header>

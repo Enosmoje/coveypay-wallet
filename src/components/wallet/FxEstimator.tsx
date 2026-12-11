@@ -14,8 +14,8 @@ export function FxEstimator({ fx }: { fx: FxQuote | undefined }) {
 
   return (
     <Card className="p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex min-w-0 items-center gap-2 font-semibold">
           <ArrowRightLeft className="h-4 w-4 text-emerald-600" /> USD → ZAR estimator
         </h2>
         {fx && (
@@ -25,7 +25,7 @@ export function FxEstimator({ fx }: { fx: FxQuote | undefined }) {
         )}
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 sm:items-end">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 sm:items-end [&>*]:min-w-0">
         <div>
           <Label htmlFor="fx-usd">Price in USD</Label>
           <div className="relative">
@@ -35,23 +35,23 @@ export function FxEstimator({ fx }: { fx: FxQuote | undefined }) {
         </div>
         <div className="rounded-xl bg-navy-800 p-3 text-white">
           <p className="text-xs text-white/85">You&apos;ll pay</p>
-          <p className="text-2xl font-semibold tabular-nums">{q ? centsToZar(q.totalZarCents) : "-"}</p>
+          <p className="whitespace-nowrap text-2xl font-semibold tabular-nums">{q ? centsToZar(q.totalZarCents) : "-"}</p>
         </div>
       </div>
 
       {q && cents !== null && (
         <dl className="mt-4 space-y-1.5 text-sm">
-          <div className="flex justify-between text-slate-600">
+          <div className="flex justify-between gap-3 text-slate-600">
             <dt>{centsToUsd(cents)} × R{fx!.rate}</dt>
-            <dd className="tabular-nums">{centsToZar(q.baseZarCents)}</dd>
+            <dd className="shrink-0 tabular-nums">{centsToZar(q.baseZarCents)}</dd>
           </div>
-          <div className="flex justify-between text-slate-600">
+          <div className="flex justify-between gap-3 text-slate-600">
             <dt>FX fee ({(FX_FEE_BPS / 100).toFixed(1)}%)</dt>
-            <dd className="tabular-nums">{centsToZar(q.feeZarCents)}</dd>
+            <dd className="shrink-0 tabular-nums">{centsToZar(q.feeZarCents)}</dd>
           </div>
-          <div className="flex justify-between border-t border-slate-100 pt-1.5 font-semibold">
+          <div className="flex justify-between gap-3 border-t border-slate-100 pt-1.5 font-semibold">
             <dt>Total from your ZAR balance</dt>
-            <dd className="tabular-nums">{centsToZar(q.totalZarCents)}</dd>
+            <dd className="shrink-0 tabular-nums">{centsToZar(q.totalZarCents)}</dd>
           </div>
         </dl>
       )}
