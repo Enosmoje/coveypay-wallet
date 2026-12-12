@@ -12,7 +12,7 @@ export default function Landing() {
           <Logo dark />
           <div className="flex items-center gap-2">
             <Link href="/developers" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white md:inline-flex">
-              For banks
+              For business
             </Link>
             <Link href="/contact" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white md:inline-flex">
               Contact
@@ -63,7 +63,7 @@ export default function Landing() {
                 href="#safety-api"
                 className="mt-5 inline-flex items-center gap-2 rounded-xl bg-amber-400/10 px-3 py-2 text-sm font-medium text-amber-200 ring-1 ring-amber-300/40 hover:bg-amber-400/20"
               >
-                <Building2 className="h-4 w-4 shrink-0" aria-hidden /> Run a bank or app? Get our Safety API <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+                <Building2 className="h-4 w-4 shrink-0" aria-hidden /> Run a business or app? Get our Safety API <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
               </a>
             </div>
 
@@ -143,7 +143,7 @@ export default function Landing() {
             <div className="relative grid gap-8 p-6 sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:items-center">
               <div className="min-w-0">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-300/40">
-                  <Building2 className="h-3.5 w-3.5" aria-hidden /> For banks, wallets &amp; insurers
+                  <Building2 className="h-3.5 w-3.5" aria-hidden /> For business: banks, wallets &amp; insurers
                 </span>
                 <h2 id="safety-api-h" className="mt-4 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
                   Get our safety features
@@ -232,7 +232,7 @@ export default function Landing() {
             <Globe2 className="h-3.5 w-3.5" /> ZAR · USD · PayShap · Instant EFT
           </p>
           <Link href="/developers" className="text-xs font-medium text-lagoon-700 underline underline-offset-2">
-            For banks: add our Safety PIN &amp; guardian alerts to your app (Safety API)
+            For business: add our Safety PIN &amp; guardian alerts to your app (Safety API)
           </Link>
           <Link href="/contact" className="text-xs font-medium text-lagoon-700 underline underline-offset-2">
             Contact us about partnerships
