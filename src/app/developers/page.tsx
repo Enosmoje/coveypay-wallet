@@ -178,6 +178,18 @@ export default function Developers() {
               Errors look like <code>{`{"error":{"code":"…","message":"…","request_id":"req_…"}}`}</code>. Quote the request id when you contact us.
             </p>
           </div>
+          <div className="flex flex-col gap-3 rounded-2xl bg-navy-900 p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">Ready for live keys or a pilot?</p>
+              <p className="text-sm text-silver-200">Tell us about your app and we&apos;ll set up a security review and agreement.</p>
+            </div>
+            <Link
+              href="/contact?topic=safety-api"
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-lagoon-500 px-5 font-medium text-white hover:bg-lagoon-400"
+            >
+              Request live access
+            </Link>
+          </div>
           <p className="text-sm text-slate-600">
             Want to see the customer side? <Link href="/dashboard/safety" className="font-medium text-lagoon-700 underline">Try the Safety PIN in the CoveyPay wallet demo</Link>.
           </p>

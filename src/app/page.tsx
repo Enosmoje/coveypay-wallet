@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Activity, ArrowRight, Building2, Code2, CreditCard, Eye, Fingerprint, Flame, Globe2, KeyRound, ScanFace, ScanSearch, ShieldAlert, ShieldCheck, Users, Wallet } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
+import { ContactForm } from "@/components/ContactForm";
 import { LandingScanner } from "./LandingScanner";
 
 export default function Landing() {
@@ -12,6 +13,9 @@ export default function Landing() {
           <div className="flex items-center gap-2">
             <Link href="/developers" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white md:inline-flex">
               For banks
+            </Link>
+            <Link href="/contact" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white md:inline-flex">
+              Contact
             </Link>
             <Link href="/login" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white sm:inline-flex">
               Sign in
@@ -163,7 +167,13 @@ export default function Landing() {
                     <Code2 className="h-4 w-4" aria-hidden /> See the Safety API
                   </Link>
                 </div>
-                <p className="mt-3 text-xs text-silver-300">Free sandbox, ready in seconds. No card or contract needed to try it.</p>
+                <p className="mt-3 text-xs text-silver-300">
+                  Free sandbox, ready in seconds. Ready for live access?{" "}
+                  <Link href="/contact?topic=safety-api" className="font-medium text-white underline underline-offset-2">
+                    Talk to us
+                  </Link>
+                  .
+                </p>
               </div>
               <ul className="grid min-w-0 gap-3">
                 {[
@@ -181,6 +191,25 @@ export default function Landing() {
                 ))}
               </ul>
             </div>
+          </div>
+        </section>
+
+        {/* Business contact */}
+        <section id="contact" className="scroll-mt-20 px-4 pb-14" aria-labelledby="contact-h">
+          <div className="mx-auto grid max-w-6xl gap-8 rounded-3xl border border-mist-deep bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-[1fr_1.5fr] [&>*]:min-w-0">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-800/10 px-3 py-1 text-xs font-semibold text-navy-800">
+                <Building2 className="h-3.5 w-3.5" aria-hidden /> Business enquiries
+              </span>
+              <h2 id="contact-h" className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">
+                Let&apos;s talk business
+              </h2>
+              <p className="mt-3 text-slate-600">
+                Banks, wallets, insurers, investors and media: tell us what you have in mind and we&apos;ll get back to you, usually within one
+                working day.
+              </p>
+            </div>
+            <ContactForm id="home-cf" />
           </div>
         </section>
 
@@ -204,6 +233,9 @@ export default function Landing() {
           </p>
           <Link href="/developers" className="text-xs font-medium text-lagoon-700 underline underline-offset-2">
             For banks: add our Safety PIN &amp; guardian alerts to your app (Safety API)
+          </Link>
+          <Link href="/contact" className="text-xs font-medium text-lagoon-700 underline underline-offset-2">
+            Contact us about partnerships
           </Link>
           <Disclaimer />
         </div>

@@ -386,3 +386,25 @@ revoke all on public.partners, public.partner_api_keys, public.partner_customers
   public.partner_transactions, public.partner_requests, public.partner_usage from anon, authenticated;
 revoke all on function public.partner_hit(uuid) from public, anon, authenticated;
 grant execute on function public.partner_hit(uuid) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Business enquiries from the website contact form (/contact).
+-- ---------------------------------------------------------------------------
+create table if not exists public.contact_messages (
+  id uuid primary key default gen_random_uuid(),
+  topic text not null check (topic in ('BANK_PARTNERSHIP', 'SAFETY_API', 'INVESTMENT', 'MEDIA', 'OTHER')),
+  name text not null check (char_length(name) between 2 and 80),
+  email text not null check (char_length(email) between 5 and 120),
+  company text check (company is null or char_length(company) <= 120),
+  role text check (role is null or char_length(role) <= 80),
+  phone text check (phone is null or char_length(phone) <= 20),
+  message text not null check (char_length(message) between 10 and 4000),
+  ip_hash text not null,
+  status text not null default 'NEW' check (status in ('NEW', 'REPLIED', 'CLOSED', 'SPAM')),
+  emailed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists contact_messages_ip_idx on public.contact_messages (ip_hash, created_at);
+create index if not exists contact_messages_new_idx on public.contact_messages (status, created_at desc);
+alter table public.contact_messages enable row level security;
+revoke all on public.contact_messages from anon, authenticated;
