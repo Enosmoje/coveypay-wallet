@@ -16,6 +16,7 @@ type Account = {
 type Row = { date: string; description: string; kind: string; direction: "DEBIT" | "CREDIT"; amountCents: number; balanceAfterCents: number | null; flags: { code: string; text: string }[]; test?: boolean };
 type Replay = { ms: number; count: number; rows: Row[]; flagged: number; debits: number; from: string | null; to: string | null; testRows: number };
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const rands = (n: number) => centsToZar(Math.round(n * 100));
 
 export function InvestecSandbox({ configured, sandbox, base }: { configured: boolean; sandbox: boolean; base: string }) {
@@ -133,9 +134,9 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
                 {rp && (
                   <div className="mt-4 space-y-2">
                     <p className="text-sm text-slate-700" role="status">
-                      {rp.count} transactions{rp.from ? ` from ${rp.from} to ${rp.to}` : ""} · {rp.debits} payments checked ·{" "}
+                      {plural(rp.count, "transaction")}{rp.from ? ` from ${rp.from} to ${rp.to}` : ""} · {plural(rp.debits, "payment")} checked ·{" "}
                       <b className={rp.flagged ? "text-rose-700" : "text-emerald-700"}>{rp.flagged} flagged</b> · {rp.ms} ms
-                      {rp.testRows > 0 && <span className="block text-xs text-amber-800">Includes {rp.testRows} test payments made up by CoveyPay (marked Test).</span>}
+                      {rp.testRows > 0 && <span className="block text-xs text-amber-800">Includes {plural(rp.testRows, "test payment")} made up by CoveyPay (marked Test).</span>}
                     </p>
                     <label className="flex items-center gap-2 text-sm text-slate-700">
                       <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} className="h-4 w-4" /> Show only flagged
