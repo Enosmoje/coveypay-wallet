@@ -111,7 +111,7 @@ export const ENDPOINTS: Endpoint[] = [
       accepted: false,
       devices: 0,
       created_at: "2026-12-12T08:01:00.000Z",
-      invite_url: "https://coveypay-wallet.vercel.app/guardian/abc…",
+      invite_url: "https://coveypay.co.za/guardian/abc…",
     },
     idempotent: true,
   },
@@ -131,7 +131,7 @@ export const ENDPOINTS: Endpoint[] = [
     path: "/v1/customers/{ref}/contacts/{id}/invite",
     summary: "New invite link",
     description: "Makes a new private link for a guardian. The old link stops working.",
-    response: { object: "invite", contact_id: "9b2e…", invite_url: "https://coveypay-wallet.vercel.app/guardian/def…" },
+    response: { object: "invite", contact_id: "9b2e…", invite_url: "https://coveypay.co.za/guardian/def…" },
   },
   {
     id: "delete-contact",

@@ -55,7 +55,7 @@ export function DevConsole() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
-  const [origin, setOrigin] = useState("https://coveypay-wallet.vercel.app");
+  const [origin, setOrigin] = useState("https://coveypay.co.za");
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);

@@ -34,7 +34,7 @@ let configured = false;
 function setup() {
   if (configured || !pushConfigured()) return;
   webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || "https://coveypay-wallet.vercel.app",
+    process.env.VAPID_SUBJECT || "https://coveypay.co.za",
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!.trim(),
     process.env.VAPID_PRIVATE_KEY!.trim(),
   );
