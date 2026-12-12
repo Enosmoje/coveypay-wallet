@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { addContact, eraseOwner, listAlerts, listContacts, newInviteLink, raiseAlert, removeContact, type AlertKind } from "@/lib/safety/contacts";
 import { ANOMALY_COOLDOWN_MS, detectFromHistory } from "@/lib/safety/anomaly";
 import type { GeoPoint } from "@/lib/safety/location";
@@ -166,22 +167,42 @@ function locationOf(b: Body): GeoPoint | null {
 
 type Sent = { alert_sent: boolean; contacts_notified: number };
 
-async function send(p: Partner, c: CustomerRow, kind: AlertKind, title: string, body: string, location: GeoPoint | null): Promise<Sent> {
+/**
+ * Alerts the customer's guardians. `defer`: answer first and deliver right
+ * after the response (Vercel keeps the function alive for it). Used where the
+ * partner is waiting on a decision under a time limit, e.g. card authorisation.
+ */
+async function send(
+  p: Partner,
+  c: CustomerRow,
+  kind: AlertKind,
+  title: string,
+  body: string,
+  location: GeoPoint | null,
+  opts: { defer?: boolean } = {},
+): Promise<Sent> {
   const contacts = await listContacts(c.owner_key);
   if (!contacts.length) return { alert_sent: false, contacts_notified: 0 };
   const sandbox = p.mode === "test";
-  const deliver = await raiseAlert({
-    ownerKey: c.owner_key,
-    ownerName: c.first_name,
-    kind,
-    title: sandbox ? `[Sandbox] ${title}` : title,
-    body: sandbox ? `${body} (Sandbox test from ${p.name}: not a real emergency.)` : body,
-    location,
-    brand: p.name,
-    sms: !sandbox,
-  });
-  // Sent before answering: serverless may stop once the response is out.
-  await deliver();
+  const run = async () => {
+    const deliver = await raiseAlert({
+      ownerKey: c.owner_key,
+      ownerName: c.first_name,
+      kind,
+      title: sandbox ? `[Sandbox] ${title}` : title,
+      body: sandbox ? `${body} (Sandbox test from ${p.name}: not a real emergency.)` : body,
+      location,
+      brand: p.name,
+      sms: !sandbox,
+    });
+    await deliver();
+  };
+  if (opts.defer) {
+    after(() => run().catch((e) => console.error("[partner-api] deferred alert failed:", e)));
+  } else {
+    // Sent before answering: serverless may stop once the response is out.
+    await run();
+  }
   return { alert_sent: true, contacts_notified: contacts.length };
 }
 
@@ -275,6 +296,7 @@ export async function authorize(p: Partner, ref: string, b: Body) {
         `${n}: tried to pay ${centsToZar(amount)}${where}`,
         `Declined as "Insufficient funds". Safety mode is still on: ${centsToZar(left)} of the safety balance left.`,
         location,
+        { defer: true },
       );
       return { object: "duress_decision", duress_active: true, decision: "DECLINE", decline_message: "Insufficient funds", display_balance_cents: left, ...sent };
     }
@@ -295,6 +317,7 @@ export async function authorize(p: Partner, ref: string, b: Body) {
       `${n}: paid ${centsToZar(amount)}${where}`,
       `Approved from the safety balance. Safety mode is still on: ${centsToZar(nowLeft)} left.`,
       location,
+      { defer: true },
     );
     return { object: "duress_decision", duress_active: true, decision: "APPROVE", decline_message: null, display_balance_cents: nowLeft, ...sent };
   }
