@@ -13,8 +13,8 @@ type Account = {
   productName?: string;
   balance: { currentBalance: number; availableBalance: number; currency: string } | null;
 };
-type Row = { date: string; description: string; kind: string; direction: "DEBIT" | "CREDIT"; amountCents: number; balanceAfterCents: number | null; flags: { code: string; text: string }[] };
-type Replay = { ms: number; count: number; rows: Row[]; flagged: number; debits: number; from: string | null; to: string | null };
+type Row = { date: string; description: string; kind: string; direction: "DEBIT" | "CREDIT"; amountCents: number; balanceAfterCents: number | null; flags: { code: string; text: string }[]; test?: boolean };
+type Replay = { ms: number; count: number; rows: Row[]; flagged: number; debits: number; from: string | null; to: string | null; testRows: number };
 
 const rands = (n: number) => centsToZar(Math.round(n * 100));
 
@@ -26,6 +26,7 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
   const [ms, setMs] = useState<number | null>(null);
   const [replays, setReplays] = useState<Record<string, Replay>>({});
   const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const [testPayments, setTestPayments] = useState(false);
 
   async function post(body: Record<string, unknown>) {
     const r = await fetch("/api/admin/investec", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -56,7 +57,7 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
     setBusy(accountId);
     setErr(null);
     try {
-      const j = (await post({ action: "replay", accountId })) as Replay;
+      const j = (await post({ action: "replay", accountId, testPayments })) as Replay;
       setReplays((r) => ({ ...r, [accountId]: j }));
     } catch (e) {
       setErr((e as Error).message);
@@ -118,6 +119,13 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
                     {a.balance && <p className="text-xs text-slate-500">Available {rands(a.balance.availableBalance)}</p>}
                   </div>
                 </div>
+                <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+                  <input type="checkbox" checked={testPayments} onChange={(e) => setTestPayments(e.target.checked)} className="mt-0.5 h-4 w-4" />
+                  <span>
+                    Add test payments
+                    <span className="block text-xs text-slate-500">Adds up to 3 made-up payments after the real history (one far above normal, then a day that empties most of the account) to show what a flag looks like. Not sent to Investec.</span>
+                  </span>
+                </label>
                 <Button size="sm" variant="outline" className="mt-3" onClick={() => void run(a.accountId)} loading={busy === a.accountId} disabled={!!busy}>
                   <ShieldAlert className="h-4 w-4" aria-hidden /> {rp ? "Run again" : "Run CoveyPay spending checks"}
                 </Button>
@@ -127,6 +135,7 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
                     <p className="text-sm text-slate-700" role="status">
                       {rp.count} transactions{rp.from ? ` from ${rp.from} to ${rp.to}` : ""} · {rp.debits} payments checked ·{" "}
                       <b className={rp.flagged ? "text-rose-700" : "text-emerald-700"}>{rp.flagged} flagged</b> · {rp.ms} ms
+                      {rp.testRows > 0 && <span className="block text-xs text-amber-800">Includes {rp.testRows} test payments made up by CoveyPay (marked Test).</span>}
                     </p>
                     <label className="flex items-center gap-2 text-sm text-slate-700">
                       <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} className="h-4 w-4" /> Show only flagged
@@ -136,7 +145,7 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
                         <li key={`m-${r.date}-${i}`} className={`rounded-xl border border-mist-deep p-3 ${r.flags.length ? "bg-rose-50" : ""}`}>
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="break-words text-sm text-slate-900">{r.description}</p>
+                              <p className="break-words text-sm text-slate-900">{r.description}{r.test && <span className="ml-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase text-amber-900">Test</span>}</p>
                               <p className="text-xs text-slate-500">
                                 {r.date}
                                 {r.kind ? ` · ${r.kind}` : ""}
@@ -172,6 +181,7 @@ export function InvestecSandbox({ configured, sandbox, base }: { configured: boo
                               <td className="whitespace-nowrap px-3 py-2 text-slate-600">{r.date}</td>
                               <td className="px-3 py-2">
                                 <span className="text-slate-900">{r.description}</span>
+                                {r.test && <span className="ml-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase text-amber-900">Test</span>}
                                 {r.kind && <span className="block text-xs text-slate-500">{r.kind}</span>}
                               </td>
                               <td className={`whitespace-nowrap px-3 py-2 text-right font-medium ${r.direction === "CREDIT" ? "text-emerald-700" : "text-slate-900"}`}>

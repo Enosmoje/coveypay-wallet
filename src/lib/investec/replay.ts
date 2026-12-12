@@ -22,6 +22,8 @@ export type ReplayRow = {
   amountCents: number;
   balanceAfterCents: number | null;
   flags: { code: string; text: string }[];
+  /** Made up by CoveyPay for the demo, not from Investec. */
+  test?: boolean;
 };
 
 export type ReplayResult = {
@@ -30,7 +32,70 @@ export type ReplayResult = {
   debits: number;
   from: string | null;
   to: string | null;
+  testRows: number;
 };
+
+const TEST_PREFIX = "TEST · ";
+const nextDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const roundUp100 = (cents: number) => Math.ceil(cents / 100_00) * 100_00;
+
+/**
+ * Adds a few clearly labelled, made-up payments after the real history so the
+ * demo shows what a flag looks like: one payment far above normal, then a day
+ * that empties most of the account. Sized from the account's own history.
+ * Nothing is sent to Investec.
+ */
+export function withTestPayments(transactions: InvestecTransaction[]): InvestecTransaction[] {
+  const posted = transactions
+    .filter((t) => (t.status ?? "POSTED").toUpperCase() === "POSTED" && /^\d{4}-\d{2}-\d{2}$/.test(dayOf(t)))
+    .map((t, i) => ({ t, i, day: dayOf(t) }))
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.t.postedOrder ?? 0) - (b.t.postedOrder ?? 0) || b.i - a.i);
+  const last = posted.at(-1);
+  const lastDay = last?.day ?? new Date().toISOString().slice(0, 10);
+  const accountId = last?.t.accountId ?? "test";
+  const biggest = Math.max(0, ...posted.filter((p) => String(p.t.type).toUpperCase() === "DEBIT").map((p) => toCents(p.t.amount)));
+  let balance = typeof last?.t.runningBalance === "number" ? Math.round(last.t.runningBalance * 100) : null;
+  let order = Math.max(0, ...posted.map((p) => p.t.postedOrder ?? 0));
+
+  const make = (day: string, description: string, kind: string, cents: number): InvestecTransaction => {
+    if (balance !== null) balance -= cents;
+    order += 1;
+    return {
+      accountId,
+      type: "DEBIT",
+      transactionType: kind,
+      status: "POSTED",
+      description: TEST_PREFIX + description,
+      cardNumber: "",
+      postedOrder: order,
+      postingDate: day,
+      valueDate: day,
+      actionDate: day,
+      transactionDate: day,
+      amount: cents / 100,
+      runningBalance: balance === null ? undefined : balance / 100,
+      uuid: `coveypay-test-${order}`,
+    };
+  };
+
+  // 1. Far bigger than anything before: 4x the biggest payment, at least R6,000.
+  const big = Math.max(6_000_00, roundUp100(biggest * 4));
+  const day1 = nextDay(lastDay, 1);
+  const extra = [make(day1, "Unknown online store", "CardPurchases", big)];
+
+  // 2. Next day, if there's still money: an ATM withdrawal and a transfer, together
+  // about 70% of the morning's balance. (When the big payment already took more
+  // than half the balance, it is flagged for draining too, so this day is skipped.)
+  if (balance !== null && balance >= 5_000_00) {
+    const day2 = nextDay(lastDay, 2);
+    const total = roundUp100(balance * 0.7);
+    const atm = Math.min(3_000_00, Math.floor(total / 2));
+    extra.push(make(day2, "ATM withdrawal", "ATMWithdrawals", atm));
+    extra.push(make(day2, "Transfer to new beneficiary", "Transfers", total - atm));
+  }
+
+  return [...transactions, ...extra];
+}
 
 const toCents = (rands: number) => Math.round(Math.abs(Number(rands) || 0) * 100);
 const dayOf = (t: InvestecTransaction) => (t.transactionDate || t.postingDate || t.valueDate || t.actionDate || "").slice(0, 10);
@@ -61,6 +126,7 @@ export function replay(transactions: InvestecTransaction[]): ReplayResult {
       amountCents: amount,
       balanceAfterCents: balanceAfter,
       flags: [],
+      ...((t.description ?? "").startsWith(TEST_PREFIX) && String(t.uuid ?? "").startsWith("coveypay-test-") ? { test: true } : {}),
     };
     if (balanceAfter !== null && !dayStart.has(day)) dayStart.set(day, balanceAfter + (debit ? amount : -amount));
 
@@ -78,7 +144,7 @@ export function replay(transactions: InvestecTransaction[]): ReplayResult {
       const spent = (daySpend.get(day) ?? 0) + amount;
       daySpend.set(day, spent);
       const start = dayStart.get(day);
-      if (start && spent >= 2_000_00 && spent * 2 >= start && !rows.some((r) => r.date === day && r.flags.some((f) => f.code === "DRAIN"))) {
+      if (start && start > 0 && spent >= 2_000_00 && spent * 2 >= start && !rows.some((r) => r.date === day && r.flags.some((f) => f.code === "DRAIN"))) {
         flags.push({ code: "DRAIN", text: `${centsToZar(spent)} spent on ${day}, more than half of that morning's balance` });
       }
       row.flags = flags;
@@ -93,5 +159,6 @@ export function replay(transactions: InvestecTransaction[]): ReplayResult {
     debits: rows.filter((r) => r.direction === "DEBIT").length,
     from: posted.at(0)?.day ?? null,
     to: posted.at(-1)?.day ?? null,
+    testRows: rows.filter((r) => r.test).length,
   };
 }

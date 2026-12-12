@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminAccess } from "@/lib/admin/auth";
 import { getBalance, getTransactions, investecBase, investecConfigured, investecIsSandbox, InvestecError, listAccounts } from "@/lib/investec/client";
-import { replay } from "@/lib/investec/replay";
+import { replay, withTestPayments } from "@/lib/investec/replay";
 
 /** Admin-only: Investec sandbox accounts, and a replay of an account through CoveyPay's spending checks. */
 export const runtime = "nodejs";
@@ -29,7 +29,8 @@ export async function POST(req: NextRequest) {
     if (b.action === "replay") {
       if (typeof b.accountId !== "string") return err(400, "Choose an account.");
       const txns = await getTransactions(b.accountId, { fromDate: day(b.fromDate), toDate: day(b.toDate) });
-      return NextResponse.json({ ms: Date.now() - started, count: txns.length, ...replay(txns) });
+      const input = b.testPayments === true ? withTestPayments(txns) : txns;
+      return NextResponse.json({ ms: Date.now() - started, count: txns.length, ...replay(input) });
     }
     return err(400, "Unknown action.");
   } catch (e) {
