@@ -9,6 +9,7 @@ import { IrisScanDemo } from "@/components/security/IrisScanDemo";
 import { cn } from "@/lib/cn";
 import { PaymentSettings } from "@/components/wallet/PaymentSettings";
 import { AccountCard } from "@/components/wallet/AccountCard";
+import { AdminInboxCard } from "@/components/AdminInboxLink";
 import { InstallCard } from "@/components/app/InstallCard";
 import { NotificationSettings } from "@/components/app/NotificationSettings";
 import { AccessibilitySettings } from "@/components/app/AccessibilitySettings";
@@ -54,6 +55,7 @@ export function SecurityCenter() {
           never sent to us.
         </p>
       </header>
+      <AdminInboxCard />
 
       <Link
         href="/dashboard/safety"

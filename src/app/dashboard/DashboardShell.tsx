@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { AdminInboxNavLink } from "@/components/AdminInboxLink";
 import { usePathname } from "next/navigation";
 import { ChartColumn, CloudUpload, CreditCard, Home, LogIn, LogOut, QrCode, RotateCcw, ScanSearch, ShieldCheck, ShoppingCart } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
@@ -72,6 +73,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Icon className="h-4.5 w-4.5" /> {label}
             </Link>
           ))}
+          <AdminInboxNavLink active={path.startsWith("/admin")} />
         </nav>
         <div className="mt-auto space-y-3">
           <div className="rounded-xl bg-white/5 p-3">

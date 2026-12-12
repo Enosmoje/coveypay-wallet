@@ -32,3 +32,10 @@ export async function adminAccess(): Promise<AdminAccess> {
   if (!(await isUnlocked())) return { ok: false, reason: "verify" };
   return { ok: true, email };
 }
+
+/** Is the signed-in account an admin? (No fingerprint check: only decides whether to show the inbox link.) */
+export async function isAdminAccount(): Promise<boolean> {
+  if (!supabaseConfigured()) return process.env.ADMIN_DEMO === "1";
+  const account = await currentAccount();
+  return !!account?.email && admins().includes(account.email.toLowerCase());
+}

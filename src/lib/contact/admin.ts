@@ -129,3 +129,14 @@ export async function saveReply(r: Omit<Reply, "id" | "created_at">): Promise<Re
   if (markReplied) await adminClient().from("contact_messages").update({ status: "REPLIED", replied_at: now }).eq("id", r.message_id);
   return data!;
 }
+
+export async function unreadCount(): Promise<number> {
+  if (!on()) return contactMem().messages.filter((m) => !m.read_at && m.status !== "SPAM").length;
+  const { count, error } = await adminClient()
+    .from("contact_messages")
+    .select("id", { count: "exact", head: true })
+    .is("read_at", null)
+    .neq("status", "SPAM");
+  fail(error);
+  return count ?? 0;
+}
