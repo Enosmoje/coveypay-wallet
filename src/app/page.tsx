@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CreditCard, Eye, Fingerprint, Flame, Globe2, ScanFace, ScanSearch, ShieldCheck, Wallet } from "lucide-react";
+import { Activity, ArrowRight, Building2, Code2, CreditCard, Eye, Fingerprint, Flame, Globe2, KeyRound, ScanFace, ScanSearch, ShieldAlert, ShieldCheck, Users, Wallet } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
 import { LandingScanner } from "./LandingScanner";
 
@@ -10,6 +10,9 @@ export default function Landing() {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <Logo dark />
           <div className="flex items-center gap-2">
+            <Link href="/developers" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white md:inline-flex">
+              For banks
+            </Link>
             <Link href="/login" className="hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-silver-200 hover:text-white sm:inline-flex">
               Sign in
             </Link>
@@ -52,6 +55,12 @@ export default function Landing() {
                 </Link>{" "}
                 to keep your wallet across devices.
               </p>
+              <a
+                href="#safety-api"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-amber-400/10 px-3 py-2 text-sm font-medium text-amber-200 ring-1 ring-amber-300/40 hover:bg-amber-400/20"
+              >
+                <Building2 className="h-4 w-4 shrink-0" aria-hidden /> Run a bank or app? Get our Safety API <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+              </a>
             </div>
 
             {/* Mock card stack */}
@@ -120,6 +129,58 @@ export default function Landing() {
                 <p className="text-sm text-silver-300">{d}</p>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* Safety API for banks */}
+        <section id="safety-api" className="scroll-mt-20 px-4 pb-14" aria-labelledby="safety-api-h">
+          <div className="weave relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-navy-950 text-white shadow-xl ring-1 ring-lagoon-400/30">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(63,149,162,0.35),transparent_60%)]" aria-hidden />
+            <div className="relative grid gap-8 p-6 sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-300/40">
+                  <Building2 className="h-3.5 w-3.5" aria-hidden /> For banks, wallets &amp; insurers
+                </span>
+                <h2 id="safety-api-h" className="mt-4 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+                  Get our safety features
+                  <span className="block text-lagoon-400">in your own app</span>
+                </h2>
+                <p className="mt-3 max-w-xl text-base text-silver-200 sm:text-lg">
+                  The CoveyPay Safety API brings our protection against express kidnappings to any banking app: a secret Safety PIN, silent alerts to family, and
+                  checks for forced spending.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Link
+                    href="/developers#sandbox"
+                    className="inline-flex h-12 items-center gap-2 rounded-xl bg-lagoon-500 px-5 font-semibold text-white hover:bg-lagoon-400"
+                  >
+                    <KeyRound className="h-4 w-4" aria-hidden /> Get a free API key
+                  </Link>
+                  <Link
+                    href="/developers"
+                    className="inline-flex h-12 items-center gap-2 rounded-xl px-5 font-medium text-white ring-1 ring-white/25 hover:bg-white/10"
+                  >
+                    <Code2 className="h-4 w-4" aria-hidden /> See the Safety API
+                  </Link>
+                </div>
+                <p className="mt-3 text-xs text-silver-300">Free sandbox, ready in seconds. No card or contract needed to try it.</p>
+              </div>
+              <ul className="grid min-w-0 gap-3">
+                {[
+                  { icon: ShieldAlert, c: "text-rose-300", t: "Safety PIN mode", d: "Forced to pay? Only a small decoy balance can go. Bigger payments say “Insufficient funds”." },
+                  { icon: Users, c: "text-lagoon-300", t: "Guardian alerts", d: "Family get a silent alert with location. No app needed." },
+                  { icon: Activity, c: "text-amber-300", t: "Forced-spending checks", d: "Large, late-night or rapid payments are flagged as they happen." },
+                ].map(({ icon: Icon, c, t, d }) => (
+                  <li key={t} className="flex gap-3 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
+                    <Icon className={`mt-0.5 h-6 w-6 shrink-0 ${c}`} strokeWidth={1.75} aria-hidden />
+                    <div className="min-w-0">
+                      <p className="font-semibold">{t}</p>
+                      <p className="text-sm text-silver-300">{d}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </section>
 
