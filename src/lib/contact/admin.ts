@@ -23,6 +23,9 @@ export type Message = {
   read_at: string | null;
   replied_at: string | null;
   created_at: string;
+  source: "FORM" | "EMAIL";
+  subject: string | null;
+  email_message_id: string | null;
 };
 
 export type Reply = {
@@ -35,7 +38,7 @@ export type Reply = {
   created_at: string;
 };
 
-const COLS = "id, topic, name, email, company, role, phone, message, status, emailed, read_at, replied_at, created_at";
+const COLS = "id, topic, name, email, company, role, phone, message, status, emailed, read_at, replied_at, created_at, source, subject, email_message_id";
 const on = () => supabaseConfigured();
 const fail = (e: { message: string } | null) => {
   if (e) throw new Error(e.message);
@@ -139,4 +142,23 @@ export async function unreadCount(): Promise<number> {
     .neq("status", "SPAM");
   fail(error);
   return count ?? 0;
+}
+
+/** Other messages from the same address (newest first), to see the whole conversation. */
+export async function otherFrom(email: string, excludeId: string): Promise<Pick<Message, "id" | "subject" | "message" | "created_at" | "status" | "source">[]> {
+  if (!on()) {
+    return contactMem()
+      .messages.filter((m) => m.email.toLowerCase() === email.toLowerCase() && m.id !== excludeId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 10);
+  }
+  const { data, error } = await adminClient()
+    .from("contact_messages")
+    .select("id, subject, message, created_at, status, source")
+    .ilike("email", email.replace(/[%_\\]/g, (c) => "\\" + c))
+    .neq("id", excludeId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  fail(error);
+  return (data ?? []) as Pick<Message, "id" | "subject" | "message" | "created_at" | "status" | "source">[];
 }

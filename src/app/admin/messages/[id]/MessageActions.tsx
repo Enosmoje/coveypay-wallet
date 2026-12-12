@@ -6,9 +6,9 @@ import { Archive, CheckCircle2, ExternalLink, Send, ShieldX, Trash2, TriangleAle
 import { Button } from "@/components/ui";
 import type { Status } from "@/lib/contact/admin";
 
-type Props = { id: string; status: Status; email: string; firstName: string; topic: string; emailOn: boolean };
+type Props = { id: string; status: Status; email: string; firstName: string; topic: string; subject?: string | null; emailOn: boolean };
 
-export function MessageActions({ id, status, email, firstName, topic, emailOn }: Props) {
+export function MessageActions({ id, status, email, firstName, topic, subject, emailOn }: Props) {
   const router = useRouter();
   const [body, setBody] = useState(`Hi ${firstName},\n\nThank you for getting in touch with CoveyPay.\n\n\n\nKind regards,\n`);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,7 +54,8 @@ export function MessageActions({ id, status, email, firstName, topic, emailOn }:
     }
   }
 
-  const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Re: your CoveyPay enquiry (${topic})`)}&body=${encodeURIComponent(body)}`;
+  const mailSubject = subject ? (/^re:/i.test(subject) ? subject : `Re: ${subject}`) : `Re: your CoveyPay enquiry (${topic})`;
+  const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(body)}`;
 
   return (
     <div className="space-y-4">

@@ -40,7 +40,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       if (body.length < 2) return err(400, "Write a reply first.");
       if (body.length > 10_000) return err(400, "Please keep the reply under 10,000 characters.");
       const m = found.message;
-      const sent = await sendReplyEmail({ to: m.email, name: m.name, body, original: m.message, topic: topicLabel(m.topic), sentAt: m.created_at });
+      const sent = await sendReplyEmail({
+        to: m.email,
+        name: m.name,
+        body,
+        original: m.message,
+        topic: topicLabel(m.topic),
+        sentAt: m.created_at,
+        subject: m.source === "EMAIL" ? m.subject : null,
+        inReplyTo: m.email_message_id,
+      });
       const reply = await saveReply({ message_id: id, body, sent_by: access.email, email_status: sent.status, email_error: sent.error });
       return NextResponse.json({ ok: true, reply }, { status: sent.status === "SENT" ? 201 : 200 });
     }

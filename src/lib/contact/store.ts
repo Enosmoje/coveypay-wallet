@@ -78,7 +78,19 @@ export async function recentFromIp(ipHash: string, sinceMs: number): Promise<num
 export async function saveEnquiry(e: Enquiry, ipHash: string): Promise<string> {
   if (!supabaseConfigured()) {
     const id = randomUUID();
-    contactMem().messages.push({ ...e, id, ipHash, status: "NEW", emailed: false, read_at: null, replied_at: null, created_at: new Date().toISOString() });
+    contactMem().messages.push({
+      ...e,
+      id,
+      ipHash,
+      status: "NEW",
+      emailed: false,
+      read_at: null,
+      replied_at: null,
+      created_at: new Date().toISOString(),
+      source: "FORM",
+      subject: null,
+      email_message_id: null,
+    });
     return id;
   }
   const { data, error } = await adminClient()
@@ -115,7 +127,7 @@ export async function emailEnquiry(id: string, e: Enquiry): Promise<boolean> {
 <p style="font-family:sans-serif;font-size:14px"><a href="${siteUrl()}/admin/messages/${id}">Open in the CoveyPay admin inbox</a></p>
 <p style="font-family:sans-serif;font-size:12px;color:#64748b">Or reply to this email to answer ${esc(e.name)} directly. Ref ${id}</p>`;
   try {
-    const r = await fetch("https://api.resend.com/emails", {
+    const r = await fetch(`${resendApi()}/emails`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -158,6 +170,9 @@ export async function sendReplyEmail(input: {
   original: string;
   topic: string;
   sentAt: string;
+  /** For enquiries that came in by email: keeps the reply in the same thread. */
+  subject?: string | null;
+  inReplyTo?: string | null;
 }): Promise<{ status: "SENT" | "FAILED" | "NOT_CONFIGURED"; error: string | null }> {
   const key = process.env.RESEND_API_KEY;
   if (!key) return { status: "NOT_CONFIGURED", error: null };
@@ -173,14 +188,15 @@ export async function sendReplyEmail(input: {
 <p style="font-family:sans-serif;font-size:13px;color:#64748b">On ${esc(when)}, ${esc(input.name)} wrote:</p>
 <blockquote style="font-family:sans-serif;font-size:13px;color:#475569;border-left:3px solid #cbd5e1;margin:0;padding-left:12px;white-space:pre-wrap">${esc(input.original)}</blockquote>`;
   try {
-    const r = await fetch("https://api.resend.com/emails", {
+    const r = await fetch(`${resendApi()}/emails`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: fromAddress(),
         to: [input.to],
         ...(replyTo && { reply_to: replyTo }),
-        subject: `Re: your CoveyPay enquiry (${input.topic})`,
+        subject: input.subject ? (/^re:/i.test(input.subject) ? input.subject : `Re: ${input.subject}`) : `Re: your CoveyPay enquiry (${input.topic})`,
+        ...(input.inReplyTo && { headers: { "In-Reply-To": input.inReplyTo, References: input.inReplyTo } }),
         text,
         html,
       }),
@@ -201,3 +217,6 @@ export async function sendReplyEmail(input: {
     return { status: "FAILED", error: (err as Error).message.slice(0, 300) };
   }
 }
+
+/** Resend's API (overridable for local tests). */
+export const resendApi = () => process.env.RESEND_API_BASE || "https://api.resend.com";

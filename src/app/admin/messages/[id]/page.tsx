@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Building2, Mail, Phone, UserRound } from "lucide-react";
 import { guard } from "../../guard";
-import { getMessage, markRead } from "@/lib/contact/admin";
+import { getMessage, markRead, otherFrom } from "@/lib/contact/admin";
 import { emailConfigured } from "@/lib/contact/store";
 import { topicLabel } from "@/lib/contact/topics";
 import { STATUS_STYLE, when } from "../../shared";
@@ -18,6 +18,8 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
   if (!found) notFound();
   await markRead(id);
   const { message: m, replies } = found;
+  const earlier = await otherFrom(m.email, m.id);
+  const heading = m.source === "EMAIL" ? (m.subject ?? "(no subject)") : topicLabel(m.topic);
 
   return (
     <div className="space-y-4">
@@ -28,10 +30,12 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
       <article className="rounded-2xl border border-mist-deep bg-white p-5 shadow-sm sm:p-6" aria-labelledby="msg-h">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 id="msg-h" className="text-xl font-semibold text-slate-900">
-              {topicLabel(m.topic)}
+            <h1 id="msg-h" className="break-words text-xl font-semibold text-slate-900">
+              {heading}
             </h1>
-            <p className="text-sm text-slate-500">Received {when(m.created_at)}</p>
+            <p className="text-sm text-slate-500">
+              {m.source === "EMAIL" ? "Emailed to hello@" : "Sent with the website form"} · {when(m.created_at)}
+            </p>
           </div>
           <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[m.status]}`}>{m.status[0] + m.status.slice(1).toLowerCase()}</span>
         </div>
@@ -77,6 +81,24 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
         <p className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-4 text-[15px] leading-relaxed text-slate-800">{m.message}</p>
       </article>
 
+      {earlier.length > 0 && (
+        <section aria-labelledby="earlier-h" className="rounded-2xl border border-mist-deep bg-white p-4">
+          <h2 id="earlier-h" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Other messages from {m.name.split(" ")[0]}
+          </h2>
+          <ul className="mt-2 divide-y divide-slate-100">
+            {earlier.map((o) => (
+              <li key={o.id}>
+                <Link href={`/admin/messages/${o.id}`} className="block py-2 text-sm hover:underline">
+                  <span className="text-xs text-slate-500">{when(o.created_at)} · </span>
+                  <span className="text-slate-800">{o.subject ?? o.message.slice(0, 80)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {replies.length > 0 && (
         <section aria-labelledby="replies-h" className="space-y-2">
           <h2 id="replies-h" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
@@ -109,6 +131,7 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
         email={m.email}
         firstName={m.name.split(" ")[0]}
         topic={topicLabel(m.topic)}
+        subject={m.source === "EMAIL" ? m.subject : null}
         emailOn={emailConfigured()}
       />
     </div>

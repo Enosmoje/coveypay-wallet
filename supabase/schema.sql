@@ -424,3 +424,15 @@ create table if not exists public.contact_replies (
 create index if not exists contact_replies_message_idx on public.contact_replies (message_id, created_at);
 alter table public.contact_replies enable row level security;
 revoke all on public.contact_replies from anon, authenticated;
+
+-- Enquiries that arrive by email (hello@ forwards a copy to Resend inbound -> /api/inbound/email).
+alter table public.contact_messages add column if not exists source text not null default 'FORM';
+alter table public.contact_messages drop constraint if exists contact_messages_source_check;
+alter table public.contact_messages add constraint contact_messages_source_check check (source in ('FORM', 'EMAIL'));
+alter table public.contact_messages add column if not exists subject text check (subject is null or char_length(subject) <= 300);
+alter table public.contact_messages add column if not exists external_id text;
+alter table public.contact_messages add column if not exists email_message_id text check (email_message_id is null or char_length(email_message_id) <= 500);
+create unique index if not exists contact_messages_external_idx on public.contact_messages (external_id) where external_id is not null;
+create index if not exists contact_messages_email_idx on public.contact_messages (lower(email), created_at desc);
+alter table public.contact_messages drop constraint if exists contact_messages_message_check;
+alter table public.contact_messages add constraint contact_messages_message_check check (char_length(message) between 1 and 20000);

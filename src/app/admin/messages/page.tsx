@@ -79,7 +79,14 @@ export default async function Messages({ searchParams }: { searchParams: Promise
                   </span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                     <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_STYLE[m.status]}`}>{LABEL[m.status]}</span>
-                    <span className="text-slate-600">{topicLabel(m.topic)}</span>
+                    {m.source === "EMAIL" ? (
+                      <>
+                        <span className="rounded-md bg-violet-100 px-1.5 py-0.5 font-medium text-violet-900">Email</span>
+                        <span className="min-w-0 truncate text-slate-600">{m.subject ?? "(no subject)"}</span>
+                      </>
+                    ) : (
+                      <span className="text-slate-600">{topicLabel(m.topic)}</span>
+                    )}
                   </span>
                   <span className="mt-1 line-clamp-2 break-words text-sm text-slate-600">{m.message}</span>
                 </span>
