@@ -34,6 +34,8 @@ export async function GET() {
     push: pushConfigured() ? "set (notifications on)" : "off",
     sms: smsProvider() ?? "off (optional: safety alerts by SMS)",
     anthropic: process.env.ANTHROPIC_API_KEY ? "set" : "off (optional)",
+    email: process.env.RESEND_API_KEY ? `set (sends as ${process.env.CONTACT_FROM_EMAIL ?? "default"})` : "off",
+    inboundEmail: process.env.RESEND_WEBHOOK_SECRET ? "set (hello@ emails reach the admin inbox)" : "off",
     vercelEnv: process.env.VERCEL_ENV ?? "local",
     commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
   });
