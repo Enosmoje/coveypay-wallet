@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "CoveyPay: ZAR Wallet + Scam Shield",
     short_name: "CoveyPay",
     description: "Hold ZAR, shop globally with virtual cards, and scan stores for scams before you pay.",
-    start_url: "/dashboard?source=app",
+    start_url: "/?source=app",
     scope: "/",
     display: "standalone",
     orientation: "portrait",
