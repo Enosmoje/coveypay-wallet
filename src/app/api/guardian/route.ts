@@ -3,6 +3,7 @@ import { contactByToken, listAlerts, markAccepted, setContactPush, type SafetyCo
 import { isValidSubscription, pushConfigured } from "@/lib/push";
 import { mapLink } from "@/lib/safety/location";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
+import { brandForOwner } from "@/lib/partner/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,9 +14,10 @@ export const dynamic = "force-dynamic";
  */
 
 async function guardianView(c: SafetyContact) {
-  const alerts = await listAlerts(c.ownerKey, 30, c.createdAt - 1);
+  const [alerts, brand] = await Promise.all([listAlerts(c.ownerKey, 30, c.createdAt - 1), brandForOwner(c.ownerKey).catch(() => null)]);
   return {
     owner: c.ownerName,
+    brand,
     contact: { name: c.name, relation: c.relation },
     devices: c.pushSubs.length,
     pushAvailable: pushConfigured(),

@@ -16,6 +16,8 @@ type Alert = {
 };
 type View = {
   owner: string;
+  /** Set when the alerts come from a partner bank's app through the Safety API. */
+  brand?: string | null;
   contact: { name: string; relation: string | null };
   devices: number;
   pushAvailable: boolean;
@@ -136,10 +138,15 @@ export default function GuardianPage({ params }: { params: Promise<{ token: stri
 
       <main className="mx-auto max-w-md space-y-4 px-4 py-5">
         <div>
+          {view.brand && (
+            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+              Protected by {view.brand} · powered by CoveyPay Safety
+            </p>
+          )}
           <h1 className="text-2xl font-semibold text-slate-900">Safety alerts for {view.owner}</h1>
           <p className="mt-1 text-sm text-slate-600">
             {view.contact.name}, {view.owner} chose you as a safety contact{view.contact.relation ? ` (${view.contact.relation})` : ""}. You&apos;ll be alerted if {view.owner} uses the
-            secret Safety PIN, or if the wallet shows spending that looks forced.
+            secret Safety PIN, or if {view.brand ? `their ${view.brand} account` : "the wallet"} shows spending that looks forced.
           </p>
         </div>
 

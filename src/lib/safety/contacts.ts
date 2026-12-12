@@ -285,6 +285,10 @@ export async function raiseAlert(input: {
   title: string;
   body: string;
   location?: GeoPoint | null;
+  /** Name shown in SMS for partner customers (e.g. the bank's name). */
+  brand?: string;
+  /** false: push only (partner sandbox never sends SMS). */
+  sms?: boolean;
 }): Promise<() => Promise<void>> {
   const contacts = await listContacts(input.ownerKey);
   if (!contacts.length) return async () => {};
@@ -310,8 +314,23 @@ export async function raiseAlert(input: {
           requireInteraction: urgent,
         }).catch((): string[] => []);
         if (gone.length) await setContactPush(c, c.pushSubs.filter((s) => !gone.includes(s.endpoint))).catch(() => {});
-        if (c.phone) await sendSms(c.phone, `CoveyPay safety alert: ${alert.title}. ${alert.body}${where}`);
+        if (c.phone && input.sms !== false) await sendSms(c.phone, `${input.brand ?? "CoveyPay"} safety alert: ${alert.title}. ${alert.body}${where}`);
       }),
     );
   };
+}
+
+/** Everything stored for one owner: used when a partner deletes a customer. */
+export async function eraseOwner(ownerKey: string) {
+  if (!dbOn()) {
+    mem.contacts = mem.contacts.filter((c) => c.ownerKey !== ownerKey);
+    mem.alerts = mem.alerts.filter((a) => a.ownerKey !== ownerKey);
+    return;
+  }
+  const db = adminClient();
+  const [a, b] = await Promise.all([
+    db.from("safety_contacts").delete().eq("owner_key", ownerKey),
+    db.from("safety_alerts").delete().eq("owner_key", ownerKey),
+  ]);
+  if (a.error || b.error) throw new Error((a.error ?? b.error)!.message);
 }

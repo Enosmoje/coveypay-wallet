@@ -141,6 +141,9 @@ export default function Landing() {
           <p className="flex items-center gap-1.5 text-xs text-slate-400">
             <Globe2 className="h-3.5 w-3.5" /> ZAR · USD · PayShap · Instant EFT
           </p>
+          <Link href="/developers" className="text-xs font-medium text-lagoon-700 underline underline-offset-2">
+            For banks: add our Safety PIN &amp; guardian alerts to your app (Safety API)
+          </Link>
           <Disclaimer />
         </div>
       </footer>
