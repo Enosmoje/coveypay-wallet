@@ -28,9 +28,10 @@ export type Enquiry = {
   message: string;
 };
 
-const mem: { rows: (Enquiry & { id: string; ipHash: string; createdAt: number })[] } = ((globalThis as { __cpContact?: { rows: [] } }).__cpContact ??= {
-  rows: [],
-});
+type MemMessage = import("./admin").Message & { ipHash: string };
+type Mem = { messages: MemMessage[]; replies: import("./admin").Reply[] };
+/** In-memory store for local demo mode (no database). */
+export const contactMem = (): Mem => ((globalThis as { __cpContact?: Mem }).__cpContact ??= { messages: [], replies: [] });
 
 const clean = (v: unknown, max: number) =>
   typeof v === "string"
@@ -64,7 +65,7 @@ export function validate(b: Record<string, unknown>): Enquiry {
 export const ipHashOf = (ip: string) => createHash("sha256").update(`contact:${ip}`).digest("hex");
 
 export async function recentFromIp(ipHash: string, sinceMs: number): Promise<number> {
-  if (!supabaseConfigured()) return mem.rows.filter((r) => r.ipHash === ipHash && r.createdAt > sinceMs).length;
+  if (!supabaseConfigured()) return contactMem().messages.filter((r) => r.ipHash === ipHash && Date.parse(r.created_at) > sinceMs).length;
   const { count, error } = await adminClient()
     .from("contact_messages")
     .select("id", { count: "exact", head: true })
@@ -77,7 +78,7 @@ export async function recentFromIp(ipHash: string, sinceMs: number): Promise<num
 export async function saveEnquiry(e: Enquiry, ipHash: string): Promise<string> {
   if (!supabaseConfigured()) {
     const id = randomUUID();
-    mem.rows.push({ ...e, id, ipHash, createdAt: Date.now() });
+    contactMem().messages.push({ ...e, id, ipHash, status: "NEW", emailed: false, read_at: null, replied_at: null, created_at: new Date().toISOString() });
     return id;
   }
   const { data, error } = await adminClient()
@@ -96,7 +97,7 @@ export async function emailEnquiry(id: string, e: Enquiry): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const to = process.env.CONTACT_TO_EMAIL;
   if (!key || !to) return false;
-  const from = process.env.CONTACT_FROM_EMAIL || "CoveyPay website <onboarding@resend.dev>";
+  const from = fromAddress();
   const rows: [string, string | null][] = [
     ["Topic", topicLabel(e.topic)],
     ["Name", e.name],
@@ -111,7 +112,8 @@ export async function emailEnquiry(id: string, e: Enquiry): Promise<boolean> {
     .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${k}</td><td>${esc(v!)}</td></tr>`)
     .join("")}</table>
 <p style="font-family:sans-serif;font-size:14px;white-space:pre-wrap;border-left:3px solid #3f95a2;padding-left:12px">${esc(e.message)}</p>
-<p style="font-family:sans-serif;font-size:12px;color:#64748b">Reply to this email to answer ${esc(e.name)} directly. Ref ${id}</p>`;
+<p style="font-family:sans-serif;font-size:14px"><a href="${siteUrl()}/admin/messages/${id}">Open in the CoveyPay admin inbox</a></p>
+<p style="font-family:sans-serif;font-size:12px;color:#64748b">Or reply to this email to answer ${esc(e.name)} directly. Ref ${id}</p>`;
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -130,9 +132,72 @@ export async function emailEnquiry(id: string, e: Enquiry): Promise<boolean> {
       return false;
     }
     if (supabaseConfigured()) await adminClient().from("contact_messages").update({ emailed: true }).eq("id", id);
+    else {
+      const m = contactMem().messages.find((x) => x.id === id);
+      if (m) m.emailed = true;
+    }
     return true;
   } catch (err) {
     console.error("[contact] email failed:", err);
     return false;
+  }
+}
+
+export const emailConfigured = () => !!process.env.RESEND_API_KEY;
+const fromAddress = () => process.env.CONTACT_FROM_EMAIL || "CoveyPay <onboarding@resend.dev>";
+export const siteUrl = () => `https://${process.env.CANONICAL_HOST?.trim() || "coveypay.co.za"}`;
+
+/**
+ * Sends your reply to the person who wrote in. Replies to it come back to
+ * CONTACT_TO_EMAIL (your mailbox). Returns the delivery result; never throws.
+ */
+export async function sendReplyEmail(input: {
+  to: string;
+  name: string;
+  body: string;
+  original: string;
+  topic: string;
+  sentAt: string;
+}): Promise<{ status: "SENT" | "FAILED" | "NOT_CONFIGURED"; error: string | null }> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return { status: "NOT_CONFIGURED", error: null };
+  const replyTo = process.env.CONTACT_TO_EMAIL?.split(",")[0]?.trim();
+  const when = new Date(input.sentAt).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
+  const quoted = input.original
+    .split("\n")
+    .map((l) => `> ${l}`)
+    .join("\n");
+  const text = `${input.body}\n\n--\nCoveyPay · ${siteUrl().replace("https://", "")}\n\nOn ${when}, ${input.name} wrote:\n${quoted}`;
+  const html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.5;white-space:pre-wrap">${esc(input.body)}</div>
+<p style="font-family:sans-serif;font-size:13px;color:#64748b;margin-top:24px">CoveyPay · <a href="${siteUrl()}">${siteUrl().replace("https://", "")}</a></p>
+<p style="font-family:sans-serif;font-size:13px;color:#64748b">On ${esc(when)}, ${esc(input.name)} wrote:</p>
+<blockquote style="font-family:sans-serif;font-size:13px;color:#475569;border-left:3px solid #cbd5e1;margin:0;padding-left:12px;white-space:pre-wrap">${esc(input.original)}</blockquote>`;
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: fromAddress(),
+        to: [input.to],
+        ...(replyTo && { reply_to: replyTo }),
+        subject: `Re: your CoveyPay enquiry (${input.topic})`,
+        text,
+        html,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) {
+      const detail = (await r.text()).slice(0, 300);
+      console.error("[contact] reply email failed:", r.status, detail);
+      let msg = `Email service said ${r.status}.`;
+      try {
+        const j = JSON.parse(detail) as { message?: string };
+        if (j.message) msg = j.message;
+      } catch {}
+      return { status: "FAILED", error: msg.slice(0, 300) };
+    }
+    return { status: "SENT", error: null };
+  } catch (err) {
+    return { status: "FAILED", error: (err as Error).message.slice(0, 300) };
   }
 }

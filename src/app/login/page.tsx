@@ -27,6 +27,9 @@ function Login() {
   const [err, setErr] = useState<string | null>(params.get("error") === "link" ? "That link has expired or was already used. Sign in instead." : null);
   const [checkEmail, setCheckEmail] = useState(false);
   const sb = browserClient();
+  // Only same-site paths, so a link can't send people elsewhere after login.
+  const nextRaw = params.get("next");
+  const next = nextRaw && nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/dashboard";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +44,7 @@ function Login() {
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
+            emailRedirectTo: `${window.location.origin}/auth/callback${next !== "/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`,
           },
         });
         if (error) throw error;
@@ -53,7 +56,7 @@ function Login() {
         const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       }
-      router.replace("/dashboard");
+      router.replace(next);
       router.refresh();
     } catch (e) {
       const m = (e as Error).message || "Something went wrong.";

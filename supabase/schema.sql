@@ -408,3 +408,19 @@ create index if not exists contact_messages_ip_idx on public.contact_messages (i
 create index if not exists contact_messages_new_idx on public.contact_messages (status, created_at desc);
 alter table public.contact_messages enable row level security;
 revoke all on public.contact_messages from anon, authenticated;
+
+-- Admin inbox: read/replied markers and the replies sent from /admin/messages.
+alter table public.contact_messages add column if not exists read_at timestamptz;
+alter table public.contact_messages add column if not exists replied_at timestamptz;
+create table if not exists public.contact_replies (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.contact_messages (id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 10000),
+  sent_by text not null,
+  email_status text not null check (email_status in ('SENT', 'FAILED', 'NOT_CONFIGURED')),
+  email_error text,
+  created_at timestamptz not null default now()
+);
+create index if not exists contact_replies_message_idx on public.contact_replies (message_id, created_at);
+alter table public.contact_replies enable row level security;
+revoke all on public.contact_replies from anon, authenticated;
