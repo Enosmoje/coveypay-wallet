@@ -1,14 +1,14 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
-import { Bell, BellRing, CheckCircle2, Loader2, MapPin, Phone, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Bell, BellRing, CheckCircle2, Clock, Loader2, MapPin, Phone, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Disclaimer, Logo } from "@/components/Logo";
 import { rememberGuardianLink } from "../links";
 
 type Alert = {
   id: string;
-  kind: "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK";
+  kind: "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK" | "CHECKIN";
   title: string;
   body: string;
   createdAt: number;
@@ -39,6 +39,7 @@ const when = (ts: number) =>
 const STYLE: Record<Alert["kind"], { box: string; icon: React.ReactNode; label: string }> = {
   DURESS: { box: "border-rose-300 bg-rose-50", icon: <ShieldAlert className="h-5 w-5 text-rose-700" aria-hidden />, label: "Emergency" },
   PIN_LOCK: { box: "border-amber-300 bg-amber-50", icon: <TriangleAlert className="h-5 w-5 text-amber-700" aria-hidden />, label: "Warning" },
+  CHECKIN: { box: "border-rose-300 bg-rose-50", icon: <Clock className="h-5 w-5 text-rose-700" aria-hidden />, label: "Missed check-in" },
   ANOMALY: { box: "border-amber-300 bg-amber-50", icon: <TriangleAlert className="h-5 w-5 text-amber-700" aria-hidden />, label: "Unusual spending" },
   SAFE: { box: "border-emerald-300 bg-emerald-50", icon: <CheckCircle2 className="h-5 w-5 text-emerald-700" aria-hidden />, label: "All clear" },
   TEST: { box: "border-slate-200 bg-white", icon: <Bell className="h-5 w-5 text-slate-600" aria-hidden />, label: "Test" },
@@ -127,6 +128,7 @@ export default function GuardianPage({ params }: { params: Promise<{ token: stri
   const latest = view.alerts[0];
   const danger = latest && (latest.kind === "DURESS" || latest.kind === "PIN_LOCK") && Date.now() - latest.createdAt < 12 * 60 * 60 * 1000;
   const lastPlace = view.alerts.find((a) => a.location)?.location;
+  const missed = latest?.kind === "CHECKIN";
 
   return (
     <div className="min-h-dvh bg-mist">
@@ -146,9 +148,35 @@ export default function GuardianPage({ params }: { params: Promise<{ token: stri
           <h1 className="text-2xl font-semibold text-slate-900">Safety alerts for {view.owner}</h1>
           <p className="mt-1 text-sm text-slate-600">
             {view.contact.name}, {view.owner} chose you as a safety contact{view.contact.relation ? ` (${view.contact.relation})` : ""}. You&apos;ll be alerted if {view.owner} uses the
-            secret Safety PIN, or if {view.brand ? `their ${view.brand} account` : "the wallet"} shows spending that looks forced.
+            secret Safety PIN{view.brand ? "" : ", doesn't open the app for the days they chose"}, or if {view.brand ? `their ${view.brand} account` : "the wallet"} shows spending that looks forced.
           </p>
         </div>
+
+        {missed && (
+          <section aria-labelledby="missed" className="space-y-3 rounded-2xl border-2 border-rose-400 bg-rose-50 p-4" role="alert">
+            <h2 id="missed" className="flex items-center gap-2 text-lg font-semibold text-rose-900">
+              <Clock className="h-6 w-6" aria-hidden /> {view.owner} hasn&apos;t checked in
+            </h2>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-rose-950">
+              <li>
+                <strong>Try to reach {view.owner}</strong>, and people they&apos;re likely to be with (family, work, friends).
+              </li>
+              <li>If nobody has heard from {view.owner}, report it to the police on 10111 (or 112 from a cellphone). You don&apos;t have to wait 24 hours.</li>
+              <li>Give them the time {view.owner} was last active{lastPlace ? " and the last known location below" : ""}.</li>
+              <li>If {view.owner} opens CoveyPay again, you&apos;ll get a message here.</li>
+            </ol>
+            <div className="flex flex-wrap gap-2">
+              <a href="tel:10111" className="inline-flex h-11 items-center gap-2 rounded-xl bg-rose-700 px-4 font-semibold text-white">
+                <Phone className="h-4 w-4" aria-hidden /> Call SAPS 10111
+              </a>
+              {lastPlace && (
+                <a href={lastPlace.map} target="_blank" rel="noreferrer noopener" className="inline-flex h-11 items-center gap-2 rounded-xl border border-rose-300 bg-white px-4 font-semibold text-rose-800">
+                  <MapPin className="h-4 w-4" aria-hidden /> Open last known location
+                </a>
+              )}
+            </div>
+          </section>
+        )}
 
         {danger && (
           <section aria-labelledby="now" className="space-y-3 rounded-2xl border-2 border-rose-400 bg-rose-50 p-4" role="alert">

@@ -18,6 +18,9 @@ import {
   toPublicContact,
 } from "@/lib/safety/contacts";
 import { smsProvider } from "@/lib/safety/sms";
+import { parseLocation } from "@/lib/safety/location";
+import { forgetCheckinLocation, getCheckin, openedAgainAlert, recordCheckin, recordCheckinLocation, setCheckinSettings, toPublicCheckin, validDays } from "@/lib/safety/checkin";
+import { after } from "next/server";
 import { pushConfigured } from "@/lib/push";
 import type { WalletState } from "@/lib/wallet/types";
 
@@ -37,15 +40,18 @@ const NOT_NOW = "Couldn't save that right now. Please try again later.";
 
 async function view(state: WalletState, origin: string) {
   const user = await getOrCreateUser();
-  const [contacts, alerts] = await Promise.all([
+  const [contacts, alerts, checkin] = await Promise.all([
     listContacts(user.id),
     isDuress(state) ? Promise.resolve([]) : listAlerts(user.id, 10),
+    getCheckin(user.id),
   ]);
   return {
     safety: publicSafety(state),
     contacts: contacts.map(toPublicContact),
     maxContacts: MAX_CONTACTS,
     alerts: alerts.map((a) => ({ id: a.id, kind: a.kind, title: a.title, createdAt: a.createdAt })),
+    // In safety mode it must look as if the app was just opened.
+    checkin: isDuress(state) ? { ...toPublicCheckin(checkin), alerted: false } : toPublicCheckin(checkin),
     channels: { push: pushConfigured(), sms: !!smsProvider() },
     guardianBase: `${origin}/guardian/`,
   };
@@ -76,6 +82,9 @@ export async function GET(req: NextRequest) {
  *   newLink      { id }
  *   removeContact{ id }                      (needs a scan just now)
  *   testAlert
+ *   checkin                                  -> the app was opened: reset the check-in countdown
+ *   checkinLocation { loc }                  -> last known location for the check-in alert (if opted in)
+ *   setCheckin   { enabled?, days? }         (turning it off needs a scan just now)
  */
 export async function POST(req: NextRequest) {
   if (!rateLimit(`safety:${clientKey(req)}`, 30, 60_000)) return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
@@ -147,6 +156,7 @@ export async function POST(req: NextRequest) {
           if (duress) throw new WalletError(NOT_NOW);
           state = withSafety(state, { locationOptIn: !!body.on });
           await saveState(state);
+          if (!body.on) await forgetCheckinLocation(user.id);
           break;
         }
         case "setAnomaly": {
@@ -170,6 +180,35 @@ export async function POST(req: NextRequest) {
           const gate = await needsScan("Removing a safety contact");
           if (gate) return gate;
           await removeContact(user.id, String(body.id ?? ""));
+          break;
+        }
+        case "checkin": {
+          // Safety mode: the countdown keeps running, but the answer looks the same.
+          if (duress) return NextResponse.json({ ok: true, wantLocation: false });
+          const before = await recordCheckin(user.id, state.wallet.ownerName);
+          if (before?.alertedAt) after(await openedAgainAlert(user.id, state.wallet.ownerName));
+          const optIn = !!state.wallet.settings?.safety?.locationOptIn;
+          const stale = !before?.lastLocation || Date.now() - before.lastLocation.at > 20 * 60 * 1000;
+          return NextResponse.json({ ok: true, wantLocation: optIn && stale });
+        }
+        case "checkinLocation": {
+          if (duress || !state.wallet.settings?.safety?.locationOptIn) return NextResponse.json({ ok: true });
+          const p = parseLocation(typeof body.loc === "string" ? body.loc : null);
+          if (p) await recordCheckinLocation(user.id, p);
+          return NextResponse.json({ ok: true });
+        }
+        case "setCheckin": {
+          if (duress) throw new WalletError(NOT_NOW);
+          const patch: { enabled?: boolean; days?: number } = {};
+          if (body.days !== undefined) patch.days = validDays(body.days);
+          if (body.enabled !== undefined) {
+            patch.enabled = !!body.enabled;
+            if (!patch.enabled) {
+              const gate = await needsScan("Turning off your check-in alert");
+              if (gate) return gate;
+            }
+          }
+          await setCheckinSettings(user.id, state.wallet.ownerName, patch);
           break;
         }
         case "testAlert": {

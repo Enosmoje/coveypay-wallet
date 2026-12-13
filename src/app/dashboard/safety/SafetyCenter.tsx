@@ -5,6 +5,7 @@ import {
   Activity,
   BellRing,
   CheckCircle2,
+  Clock,
   Copy,
   KeyRound,
   Link2,
@@ -33,7 +34,12 @@ type View = {
   maxContacts: number;
   alerts: { id: string; kind: string; title: string; createdAt: number }[];
   channels: { push: boolean; sms: boolean };
+  checkin: { enabled: boolean; days: number; lastSeenAt: number | null; deadline: number | null; alerted: boolean };
 };
+
+const CHECKIN_DAYS = [3, 4, 5, 6, 7];
+const whenLong = (ts: number) =>
+  new Intl.DateTimeFormat("en-ZA", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" }).format(ts);
 
 const DECOYS = [500_00, 1_000_00, 1_500_00, 2_000_00, 3_000_00];
 const when = (ts: number) =>
@@ -89,6 +95,10 @@ export function SafetyCenter() {
 
   useEffect(() => {
     void load();
+    // The app records a check-in when it opens; show the new deadline.
+    const onCheckin = () => void load();
+    window.addEventListener("cp-checked-in", onCheckin);
+    return () => window.removeEventListener("cp-checked-in", onCheckin);
   }, [load]);
 
   /** POST with automatic fingerprint / face step-up when the server asks for it. */
@@ -459,6 +469,61 @@ export function SafetyCenter() {
               <Plus className="h-4 w-4" aria-hidden /> Add a safety contact
             </Button>
           )
+        )}
+      </Section>
+
+      {/* ---------- check-in alert ---------- */}
+      <Section id="checkin" icon={<Clock className="h-5 w-5 text-rose-700" aria-hidden />} title="Check-in alert">
+        <p className="text-sm text-slate-700">
+          If you don&apos;t open CoveyPay for a few days, we alert your safety contacts. It works even if your phone is off, lost or thrown away: our servers send
+          the alert, not your phone.
+        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p id="ci-l" className="text-sm font-medium text-slate-900">Alert my contacts if I don&apos;t check in</p>
+            <p className="text-xs text-slate-600">Opening the app counts as a check-in. Opening it with your Safety PIN doesn&apos;t.</p>
+          </div>
+          <Switch
+            aria-labelledby="ci-l"
+            checked={view.checkin.enabled}
+            onCheckedChange={async (v) => {
+              if (await post("setCheckin", { enabled: v })) toast(v ? "Check-in alert on" : "Check-in alert off");
+            }}
+            disabled={!!busy}
+          />
+        </div>
+        {view.checkin.enabled && (
+          <>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-slate-900">Alert them after</legend>
+              <div role="radiogroup" aria-label="Days without a check-in" className="grid grid-cols-5 gap-2">
+                {CHECKIN_DAYS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={view.checkin.days === d}
+                    aria-label={`${d} days`}
+                    disabled={!!busy}
+                    onClick={() => void post("setCheckin", { days: d })}
+                    className={`flex h-14 flex-col items-center justify-center rounded-xl border leading-tight ${
+                      view.checkin.days === d ? "border-rose-600 bg-rose-600 text-white" : "border-mist-deep bg-white text-slate-800 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="text-lg font-semibold">{d}</span>
+                    <span className="text-xs">days</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {view.checkin.deadline && view.checkin.lastSeenAt && (
+              <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700" role="status">
+                Last check-in: <b>{whenLong(view.checkin.lastSeenAt)}</b>. If you don&apos;t open CoveyPay by <b>{whenLong(view.checkin.deadline)}</b>, your contacts are
+                alerted{s.locationOptIn ? " with your last known location" : ""}. You&apos;ll get a reminder on your phone a day before.
+              </p>
+            )}
+            {view.contacts.length === 0 && <p className="text-xs text-amber-800">Add a safety contact above, so someone gets the alert.</p>}
+          </>
         )}
       </Section>
 

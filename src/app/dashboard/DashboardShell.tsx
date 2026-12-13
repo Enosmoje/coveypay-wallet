@@ -11,6 +11,28 @@ import { CheckoutDialog } from "@/components/wallet/CheckoutDialog";
 import { LockScreen } from "@/components/security/LockScreen";
 import { useWallet } from "@/components/wallet/WalletProvider";
 import { cn } from "@/lib/cn";
+import { silentLocation } from "@/lib/safety/clientLocation";
+
+/** Opening the app (unlocked) is a check-in for the check-in alert. At most every 20 minutes. */
+async function checkIn() {
+  try {
+    const key = "cp-checkin-at";
+    const last = Number(sessionStorage.getItem(key) ?? 0);
+    if (Date.now() - last < 20 * 60 * 1000) return;
+    sessionStorage.setItem(key, String(Date.now()));
+    const post = (body: object) => fetch("/api/safety", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await post({ action: "checkin" });
+    const j = (await r.json().catch(() => ({}))) as { wantLocation?: boolean };
+    if (!r.ok) sessionStorage.removeItem(key);
+    else window.dispatchEvent(new Event("cp-checked-in"));
+    if (j.wantLocation) {
+      const loc = await silentLocation();
+      if (loc) await post({ action: "checkinLocation", loc });
+    }
+  } catch {
+    /* best effort */
+  }
+}
 
 const NAV = [
   // fg = icon colour (always on), pill = bubble behind the icon on the current tab, bar = top marker.
@@ -29,6 +51,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [path, refresh]);
+  const ready = !locked && !!data;
+  useEffect(() => {
+    if (!ready) return;
+    void checkIn();
+    // Coming back to an app left open in the background counts too.
+    const onShow = () => document.visibilityState === "visible" && void checkIn();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [ready]);
   const active = (href: string) => (href === "/dashboard" ? path === href : path.startsWith(href));
 
   const isAccount = data?.account.mode === "account";

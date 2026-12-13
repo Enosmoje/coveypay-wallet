@@ -224,7 +224,7 @@ create index if not exists safety_contacts_owner_idx on public.safety_contacts (
 create table if not exists public.safety_alerts (
   id uuid primary key default gen_random_uuid(),
   owner_key text not null check (char_length(owner_key) between 8 and 64),
-  kind text not null check (kind in ('DURESS', 'ANOMALY', 'SAFE', 'TEST', 'PIN_LOCK')),
+  kind text not null check (kind in ('DURESS', 'ANOMALY', 'SAFE', 'TEST', 'PIN_LOCK', 'CHECKIN')),
   title text not null check (char_length(title) <= 120),
   body text not null check (char_length(body) <= 600),
   lat double precision check (lat is null or lat between -90 and 90),
@@ -436,3 +436,27 @@ create unique index if not exists contact_messages_external_idx on public.contac
 create index if not exists contact_messages_email_idx on public.contact_messages (lower(email), created_at desc);
 alter table public.contact_messages drop constraint if exists contact_messages_message_check;
 alter table public.contact_messages add constraint contact_messages_message_check check (char_length(message) between 1 and 20000);
+
+-- ---------------------------------------------------------------------------
+-- Check-in alert: if the owner doesn't open the app for their chosen 3-7 days,
+-- the server alerts their safety contacts (works with the phone off or gone).
+-- ---------------------------------------------------------------------------
+create table if not exists public.safety_checkins (
+  owner_key text primary key check (char_length(owner_key) between 8 and 64),
+  owner_name text not null check (char_length(owner_name) between 1 and 80),
+  enabled boolean not null default true,
+  days smallint not null default 3 check (days between 3 and 7),
+  last_seen_at timestamptz not null default now(),
+  reminded_at timestamptz,
+  alerted_at timestamptz,
+  -- last known location, only if the owner shares location in emergencies
+  last_lat double precision check (last_lat is null or last_lat between -90 and 90),
+  last_lng double precision check (last_lng is null or last_lng between -180 and 180),
+  last_accuracy_m integer check (last_accuracy_m is null or last_accuracy_m >= 0),
+  last_located_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+create index if not exists safety_checkins_due_idx on public.safety_checkins (last_seen_at) where enabled and alerted_at is null;
+alter table public.safety_checkins enable row level security;
+revoke all on public.safety_checkins from anon, authenticated;
+-- The hourly sweep (pg_cron + pg_net) is set up in supabase/checkins.sql.

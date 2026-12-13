@@ -18,7 +18,7 @@ import { normalisePhone, sendSms } from "./sms";
 
 export const MAX_CONTACTS = 5;
 
-export type AlertKind = "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK";
+export type AlertKind = "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK" | "CHECKIN";
 
 export type SafetyContact = {
   id: string;
@@ -299,7 +299,7 @@ export async function raiseAlert(input: {
     body: input.body,
     location: input.location ?? null,
   });
-  const urgent = alert.kind === "DURESS" || alert.kind === "ANOMALY" || alert.kind === "PIN_LOCK";
+  const urgent = alert.kind === "DURESS" || alert.kind === "ANOMALY" || alert.kind === "PIN_LOCK" || alert.kind === "CHECKIN";
   const where = alert.location ? ` Location: ${mapLink(alert.location)}` : "";
 
   return async () => {
