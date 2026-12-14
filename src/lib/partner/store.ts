@@ -298,3 +298,22 @@ export async function brandForOwner(ownerKey: string): Promise<string | null> {
     .maybeSingle<{ partner: { name: string } | null }>();
   return data?.partner?.name ?? null;
 }
+
+/** A partner customer by owner key (for the check-in sweep). */
+export async function customerByOwnerKey(ownerKey: string): Promise<{ customer: CustomerRow; partnerName: string } | null> {
+  if (!ownerKey.startsWith("p_")) return null;
+  if (!on()) {
+    const c = mem.customers.find((x) => x.owner_key === ownerKey);
+    const p = c && mem.partners.find((x) => x.id === c.partner_id);
+    return c && p ? { customer: { ...c }, partnerName: p.name } : null;
+  }
+  const { data, error } = await db()
+    .from("partner_customers")
+    .select("*, partner:partners(name)")
+    .eq("owner_key", ownerKey)
+    .maybeSingle<CustomerRow & { partner: { name: string } | null }>();
+  fail(error);
+  if (!data) return null;
+  const { partner, ...customer } = data;
+  return { customer, partnerName: partner?.name ?? "Your bank" };
+}

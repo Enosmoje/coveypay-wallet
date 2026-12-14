@@ -224,7 +224,7 @@ create index if not exists safety_contacts_owner_idx on public.safety_contacts (
 create table if not exists public.safety_alerts (
   id uuid primary key default gen_random_uuid(),
   owner_key text not null check (char_length(owner_key) between 8 and 64),
-  kind text not null check (kind in ('DURESS', 'ANOMALY', 'SAFE', 'TEST', 'PIN_LOCK', 'CHECKIN')),
+  kind text not null check (kind in ('DURESS', 'ANOMALY', 'SAFE', 'TEST', 'PIN_LOCK', 'CHECKIN', 'RESPONSE')),
   title text not null check (char_length(title) <= 120),
   body text not null check (char_length(body) <= 600),
   lat double precision check (lat is null or lat between -90 and 90),
@@ -460,3 +460,4 @@ create index if not exists safety_checkins_due_idx on public.safety_checkins (la
 alter table public.safety_checkins enable row level security;
 revoke all on public.safety_checkins from anon, authenticated;
 -- The hourly sweep (pg_cron + pg_net) is set up in supabase/checkins.sql.
+-- Incidents and webhooks for insurers / security companies: see supabase/partner_incidents.sql

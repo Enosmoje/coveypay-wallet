@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BellRing, BookOpen, FileJson, KeyRound, Lock, ShieldAlert, Activity, Users } from "lucide-react";
+import { ArrowRight, BellRing, BookOpen, Radio, FileJson, KeyRound, Lock, ShieldAlert, Activity, Users } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
 import { ERROR_CODES, GUIDE } from "@/lib/partner/spec";
 import { DevConsole } from "./DevConsole";
 
 export const metadata: Metadata = {
-  title: "Safety API for banks · CoveyPay",
-  description: "Add a Safety PIN, guardian alerts and unusual-spending checks to your banking app with one API.",
+  title: "Safety API for banks, insurers and security companies · CoveyPay",
+  description: "Add a Safety PIN, guardian and check-in alerts and unusual-spending checks to your app, with incidents and signed webhooks for control rooms.",
 };
 
 const FEATURES = [
@@ -20,6 +20,11 @@ const FEATURES = [
     icon: Users,
     title: "Guardian alerts",
     text: "Customers pick up to 5 trusted people. They get silent alerts with location on a private link — no app or account needed.",
+  },
+  {
+    icon: Radio,
+    title: "Incidents for control rooms",
+    text: "Insurers and security companies get each emergency as an incident by signed webhook, with a location trail, and update it from acknowledged to dispatched to closed.",
   },
   {
     icon: Activity,
@@ -59,7 +64,7 @@ export default function Developers() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(63,149,162,0.30),transparent_55%)]" aria-hidden />
           <div className="relative mx-auto max-w-6xl px-4 py-12 md:py-16">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-lagoon-500/15 px-3 py-1 text-xs font-medium text-lagoon-300 ring-1 ring-lagoon-400/30">
-              <Lock className="h-3.5 w-3.5" aria-hidden /> For banks, wallets and insurers
+              <Lock className="h-3.5 w-3.5" aria-hidden /> For banks, wallets, insurers and security companies
             </span>
             <h1 className="mt-4 max-w-3xl text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
               CoveyPay Safety API
@@ -85,6 +90,12 @@ export default function Developers() {
               >
                 <BookOpen className="h-4 w-4" aria-hidden /> API reference (web &amp; PDF)
               </a>
+              <a
+                href="/developers/control-room"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl px-4 font-medium text-silver-100 ring-1 ring-white/25 hover:bg-white/10"
+              >
+                <Radio className="h-4 w-4" aria-hidden /> Control room demo
+              </a>
             </div>
           </div>
         </section>
@@ -93,7 +104,7 @@ export default function Developers() {
           <h2 id="what" className="sr-only">
             What the API does
           </h2>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map((f) => (
               <div key={f.title} className="rounded-2xl border border-mist-deep bg-white p-5 shadow-sm">
                 <f.icon className="h-6 w-6 text-lagoon-600" aria-hidden />

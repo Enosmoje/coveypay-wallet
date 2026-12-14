@@ -18,7 +18,7 @@ import { normalisePhone, sendSms } from "./sms";
 
 export const MAX_CONTACTS = 5;
 
-export type AlertKind = "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK" | "CHECKIN";
+export type AlertKind = "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK" | "CHECKIN" | "RESPONSE";
 
 export type SafetyContact = {
   id: string;

@@ -9,8 +9,13 @@ import {
   deleteCustomer,
   deleteCustomerContact,
   duress,
+  customerWithCheckin,
   getCustomer,
   listCustomerAlerts,
+  partnerCheckin,
+  partnerCheckinStatus,
+  simulateMissedCheckin,
+  updateIncidentAndNotify,
   listCustomerContacts,
   newContactInvite,
   scoreTransaction,
@@ -19,6 +24,8 @@ import {
   upsertCustomer,
 } from "@/lib/partner/safety";
 import { openApiSpec } from "@/lib/partner/spec";
+import { getIncident, incidentJson, listIncidents } from "@/lib/partner/incidents";
+import { createWebhook, deleteWebhook, listDeliveries, listWebhooks, testWebhook } from "@/lib/partner/webhooks";
 
 /** CoveyPay Safety API v1. Reference: /developers, spec: /api/partner/v1/openapi.json */
 
@@ -41,8 +48,8 @@ const routes: { method: string; pattern: RegExp; run: Handler }[] = [
       return { status: r.created ? 201 : 200, json: customerJson(r.customer) };
     },
   },
-  { method: "GET", pattern: /^customers\/([^/]+)$/, run: async (p, [ref]) => ({ json: customerJson(await getCustomer(p, ref)) }) },
-  { method: "PATCH", pattern: /^customers\/([^/]+)$/, run: async (p, [ref], b) => ({ json: customerJson(await updateCustomer(p, ref, b)) }) },
+  { method: "GET", pattern: /^customers\/([^/]+)$/, run: async (p, [ref]) => ({ json: await customerWithCheckin(await getCustomer(p, ref)) }) },
+  { method: "PATCH", pattern: /^customers\/([^/]+)$/, run: async (p, [ref], b) => ({ json: await customerWithCheckin(await updateCustomer(p, ref, b)) }) },
   {
     method: "DELETE",
     pattern: /^customers\/([^/]+)$/,
@@ -75,6 +82,27 @@ const routes: { method: string; pattern: RegExp; run: Handler }[] = [
   { method: "POST", pattern: /^customers\/([^/]+)\/transactions$/, run: async (p, [ref], b) => ({ json: await scoreTransaction(p, ref, b) }) },
   { method: "GET", pattern: /^customers\/([^/]+)\/alerts$/, run: async (p, [ref]) => ({ json: list(await listCustomerAlerts(p, ref)) }) },
   { method: "POST", pattern: /^customers\/([^/]+)\/alerts\/test$/, run: async (p, [ref]) => ({ json: await testAlert(p, ref) }) },
+  // check-in alert
+  { method: "POST", pattern: /^customers\/([^/]+)\/checkin$/, run: async (p, [ref]) => ({ json: await partnerCheckin(p, ref) }) },
+  { method: "GET", pattern: /^customers\/([^/]+)\/checkin$/, run: async (p, [ref]) => ({ json: await partnerCheckinStatus(p, ref) }) },
+  { method: "POST", pattern: /^customers\/([^/]+)\/checkin\/simulate-missed$/, run: async (p, [ref]) => ({ json: await simulateMissedCheckin(p, ref) }) },
+  // incidents (control room)
+  { method: "GET", pattern: /^incidents$/, run: async (p, _a, _b, req) => ({ json: list(await listIncidents(p, req.nextUrl.searchParams)) }) },
+  { method: "GET", pattern: /^incidents\/([^/]+)$/, run: async (p, [id]) => ({ json: await getIncident(p, id) }) },
+  { method: "PATCH", pattern: /^incidents\/([^/]+)$/, run: async (p, [id], b) => ({ json: incidentJson(await updateIncidentAndNotify(p, id, b)) }) },
+  // webhooks
+  { method: "POST", pattern: /^webhooks$/, run: async (p, _a, b) => ({ status: 201, json: await createWebhook(p, b) }) },
+  { method: "GET", pattern: /^webhooks$/, run: async (p) => ({ json: list(await listWebhooks(p)) }) },
+  {
+    method: "DELETE",
+    pattern: /^webhooks\/(wh_[a-f0-9]{20})$/,
+    run: async (p, [id]) => {
+      await deleteWebhook(p, id);
+      return { json: { object: "webhook", id, deleted: true } };
+    },
+  },
+  { method: "POST", pattern: /^webhooks\/(wh_[a-f0-9]{20})\/test$/, run: async (p, [id]) => ({ json: await testWebhook(p, id) }) },
+  { method: "GET", pattern: /^webhooks\/(wh_[a-f0-9]{20})\/deliveries$/, run: async (p, [id]) => ({ json: list(await listDeliveries(p, id)) }) },
 ];
 
 function reply(status: number, json: unknown, requestId: string, extra: Record<string, string> = {}) {

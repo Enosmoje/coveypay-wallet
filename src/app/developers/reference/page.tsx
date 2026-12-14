@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, FileJson } from "lucide-react";
 import { Logo } from "@/components/Logo";
-import { API_VERSION, ENDPOINTS, ERROR_CODES, GUIDE, type Endpoint } from "@/lib/partner/spec";
+import { API_VERSION, CREATED, ENDPOINTS, ERROR_CODES, GUIDE, WEBHOOK_EVENTS, WEBHOOK_SIGNING, type Endpoint } from "@/lib/partner/spec";
 import { PrintButton } from "./PrintButton";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const PDF_PATH = "/coveypay-safety-api-reference.pdf";
 const ORIGIN = `https://${process.env.CANONICAL_HOST || "coveypay.co.za"}`;
 const BASE = `${ORIGIN}/api/partner/v1`;
-const GROUPS: Endpoint["group"][] = ["Utility", "Customers", "Guardians", "Duress", "Spending", "Alerts"];
+const GROUPS: Endpoint["group"][] = ["Utility", "Customers", "Guardians", "Duress", "Spending", "Check-in", "Alerts", "Incidents", "Webhooks"];
 const METHOD_STYLE: Record<Endpoint["method"], string> = {
   GET: "bg-sky-100 text-sky-900",
   POST: "bg-emerald-100 text-emerald-900",
@@ -35,7 +35,8 @@ function Text({ children }: { children: string }) {
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 
 function curl(e: Endpoint) {
-  const url = BASE + e.path.replace(/^\/v1/, "").replace("{ref}", "cus_8841").replace("{id}", "gdn_2a7f");
+  const id = e.path.startsWith("/v1/incidents") ? "inc_4f1c9a2b7d3e8f6a0b5c" : e.path.startsWith("/v1/webhooks") ? "wh_9c2e4a1b7f3d5e8a0c6b" : "gdn_2a7f";
+  const url = BASE + e.path.replace(/^\/v1/, "").replace("{ref}", "cus_8841").replace("{id}", id) + (e.id === "list-incidents" ? "?status=open" : "");
   const lines = [`curl${e.method === "GET" ? "" : ` -X ${e.method}`} ${url}`, `  -H "Authorization: Bearer cps_test_…"`];
   if (e.idempotent) lines.push(`  -H "Idempotency-Key: 7f3c9e1a-…"`);
   if (e.body) lines.push(`  -H "Content-Type: application/json"`, `  -d '${JSON.stringify(e.body)}'`);
@@ -62,8 +63,8 @@ export default function ApiReference() {
           <p className="text-sm font-medium uppercase tracking-wide text-lagoon-700">API reference · v{API_VERSION}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">CoveyPay Safety API</h1>
           <p className="mt-2 max-w-2xl text-slate-600">
-            Duress (Safety PIN) mode, guardian alerts and unusual-spending checks for your banking or wallet app. REST over HTTPS, JSON in and out, amounts in
-            integer cents (ZAR).
+            Duress (Safety PIN) mode, guardian alerts, check-in alerts and unusual-spending checks for banking, wallet, insurance and security apps, with
+            incidents and signed webhooks for control rooms. REST over HTTPS, JSON in and out, amounts in integer cents (ZAR).
           </p>
           <p className="mt-2 text-sm text-slate-500">
             Generated {today} from the same source as the OpenAPI file · {ORIGIN.replace("https://", "")}/developers/reference
@@ -158,6 +159,38 @@ export default function ApiReference() {
                   <Text>{e.description}</Text>
                 </p>
 
+                {e.query && e.query.length > 0 && (
+                  <div className="mt-3 min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label={`${e.summary}: query parameters`}>
+                    <table className="w-full min-w-[480px] text-left text-sm">
+                      <caption className="pb-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Query parameters</caption>
+                      <thead className="border-b border-slate-200 text-xs text-slate-500">
+                        <tr>
+                          <th scope="col" className="py-1 pr-3 font-medium">
+                            Parameter
+                          </th>
+                          <th scope="col" className="py-1 pr-3 font-medium">
+                            Type
+                          </th>
+                          <th scope="col" className="py-1 font-medium">
+                            Description
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {e.query.map((f) => (
+                          <tr key={f.name} className="border-b border-slate-100 align-top">
+                            <td className="py-1.5 pr-3 font-mono text-xs">{f.name}</td>
+                            <td className="py-1.5 pr-3 font-mono text-xs text-slate-600">{f.type}</td>
+                            <td className="py-1.5 text-slate-700">
+                              <Text>{f.text}</Text>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
                 {e.fields && e.fields.length > 0 && (
                   <div className="mt-3 min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label={`${e.summary}: body fields`}>
                     <table className="w-full min-w-[480px] text-left text-sm">
@@ -200,7 +233,7 @@ export default function ApiReference() {
                   </figure>
                   <figure className="min-w-0">
                     <figcaption className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Example response ({e.id === "create-customer" || e.id === "add-contact" ? "201" : "200"})
+                      Example response ({CREATED.includes(e.id) ? "201" : "200"})
                     </figcaption>
                     <pre className="code mt-1" tabIndex={0}>{json(e.response)}</pre>
                   </figure>
@@ -209,6 +242,60 @@ export default function ApiReference() {
             ))}
           </section>
         ))}
+
+        <section aria-labelledby="hooks" className="mt-10">
+          <h2 id="hooks" className="border-b border-slate-200 pb-2 text-xl font-semibold text-slate-900">
+            Webhook events and signatures
+          </h2>
+          <p className="mt-2 text-sm text-slate-700">
+            Register an HTTPS address with <code>POST /v1/webhooks</code> and CoveyPay sends each event as a JSON <code>POST</code> the moment it happens.{" "}
+            <Text>{WEBHOOK_SIGNING.retries}</Text>
+          </p>
+          <div className="mt-3 min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Webhook event types">
+            <table className="w-full min-w-[480px] text-left text-sm">
+              <caption className="pb-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Event types</caption>
+              <tbody>
+                {WEBHOOK_EVENTS.map((ev) => (
+                  <tr key={ev.type} className="border-b border-slate-100 align-top">
+                    <td className="py-1.5 pr-3 font-mono text-xs">{ev.type}</td>
+                    <td className="py-1.5 text-slate-700">
+                      <Text>{ev.text}</Text>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Webhook headers">
+            <table className="w-full min-w-[480px] text-left text-sm">
+              <caption className="pb-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Headers on every delivery</caption>
+              <tbody>
+                {WEBHOOK_SIGNING.headers.map((h) => (
+                  <tr key={h.name} className="border-b border-slate-100 align-top">
+                    <td className="py-1.5 pr-3 font-mono text-xs">{h.name}</td>
+                    <td className="py-1.5 text-slate-700">
+                      <Text>{h.text}</Text>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 grid gap-3 lg:grid-cols-2 print:grid-cols-1">
+            <figure className="min-w-0">
+              <figcaption className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example event</figcaption>
+              <pre className="code mt-1" tabIndex={0}>
+                {json(WEBHOOK_SIGNING.example)}
+              </pre>
+            </figure>
+            <figure className="min-w-0">
+              <figcaption className="text-xs font-semibold uppercase tracking-wide text-slate-500">Verifying a signature (Node.js)</figcaption>
+              <pre className="code mt-1" tabIndex={0}>
+                {WEBHOOK_SIGNING.verify}
+              </pre>
+            </figure>
+          </div>
+        </section>
 
         <section aria-labelledby="errors" className="avoid-break mt-10">
           <h2 id="errors" className="border-b border-slate-200 pb-2 text-xl font-semibold text-slate-900">

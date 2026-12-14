@@ -5,7 +5,7 @@ import { Check, Copy, KeyRound, Loader2, Play, TriangleAlert } from "lucide-reac
 import { Button, Input, Label } from "@/components/ui";
 import { ENDPOINTS, type Endpoint } from "@/lib/partner/spec";
 
-const GROUPS: Endpoint["group"][] = ["Customers", "Guardians", "Duress", "Spending", "Alerts", "Utility"];
+const GROUPS: Endpoint["group"][] = ["Customers", "Guardians", "Duress", "Spending", "Check-in", "Alerts", "Incidents", "Webhooks", "Utility"];
 const METHOD_STYLE: Record<Endpoint["method"], string> = {
   GET: "bg-sky-100 text-sky-900",
   POST: "bg-emerald-100 text-emerald-900",
@@ -48,8 +48,20 @@ function Code({ id, text, label }: { id: string; text: string; label: string }) 
   );
 }
 
+const KEY_STORE = "cp-sandbox-key";
+
 export function DevConsole() {
-  const [key, setKey] = useState("");
+  const [key, setKeyState] = useState("");
+  // Kept for this browser tab, so the control-room demo can use it too.
+  const setKey = (k: string) => {
+    setKeyState(k);
+    try {
+      if (k) sessionStorage.setItem(KEY_STORE, k);
+      else sessionStorage.removeItem(KEY_STORE);
+    } catch {
+      /* private mode */
+    }
+  };
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,6 +70,12 @@ export function DevConsole() {
   const [origin, setOrigin] = useState("https://coveypay.co.za");
   useEffect(() => {
     setOrigin(window.location.origin);
+    try {
+      const k = sessionStorage.getItem(KEY_STORE);
+      if (k) setKeyState(k);
+    } catch {
+      /* private mode */
+    }
   }, []);
   const base = `${origin}/api/partner/v1`;
   const shownKey = key || "cps_test_YOUR_KEY";

@@ -1,14 +1,14 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
-import { Bell, BellRing, CheckCircle2, Clock, Loader2, MapPin, Phone, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Bell, BellRing, CheckCircle2, Clock, Loader2, MapPin, Phone, ShieldAlert, ShieldCheck, Siren, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Disclaimer, Logo } from "@/components/Logo";
 import { rememberGuardianLink } from "../links";
 
 type Alert = {
   id: string;
-  kind: "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK" | "CHECKIN";
+  kind: "DURESS" | "ANOMALY" | "SAFE" | "TEST" | "PIN_LOCK" | "CHECKIN" | "RESPONSE";
   title: string;
   body: string;
   createdAt: number;
@@ -41,6 +41,7 @@ const STYLE: Record<Alert["kind"], { box: string; icon: React.ReactNode; label: 
   PIN_LOCK: { box: "border-amber-300 bg-amber-50", icon: <TriangleAlert className="h-5 w-5 text-amber-700" aria-hidden />, label: "Warning" },
   CHECKIN: { box: "border-rose-300 bg-rose-50", icon: <Clock className="h-5 w-5 text-rose-700" aria-hidden />, label: "Missed check-in" },
   ANOMALY: { box: "border-amber-300 bg-amber-50", icon: <TriangleAlert className="h-5 w-5 text-amber-700" aria-hidden />, label: "Unusual spending" },
+  RESPONSE: { box: "border-sky-300 bg-sky-50", icon: <Siren className="h-5 w-5 text-sky-700" aria-hidden />, label: "Response update" },
   SAFE: { box: "border-emerald-300 bg-emerald-50", icon: <CheckCircle2 className="h-5 w-5 text-emerald-700" aria-hidden />, label: "All clear" },
   TEST: { box: "border-slate-200 bg-white", icon: <Bell className="h-5 w-5 text-slate-600" aria-hidden />, label: "Test" },
 };
@@ -125,7 +126,9 @@ export default function GuardianPage({ params }: { params: Promise<{ token: stri
     );
   }
 
-  const latest = view.alerts[0];
+  // Response updates (dispatched, on scene…) keep the emergency banner up until the incident is closed.
+  const closedByResponder = view.alerts[0]?.kind === "RESPONSE" && /incident is closed$/.test(view.alerts[0].title);
+  const latest = closedByResponder ? undefined : view.alerts.find((a) => a.kind !== "RESPONSE");
   const danger = latest && (latest.kind === "DURESS" || latest.kind === "PIN_LOCK") && Date.now() - latest.createdAt < 12 * 60 * 60 * 1000;
   const lastPlace = view.alerts.find((a) => a.location)?.location;
   const missed = latest?.kind === "CHECKIN";

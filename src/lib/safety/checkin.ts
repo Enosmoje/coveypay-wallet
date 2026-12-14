@@ -92,13 +92,14 @@ const cleanName = (n: string) => (n.trim() || "CoveyPay user").slice(0, 80);
  * The owner opened the app. Resets the countdown; returns the record as it was
  * before, so the caller can tell contacts "opened the app again" after an alert.
  */
-export async function recordCheckin(ownerKey: string, ownerName: string, now = Date.now()): Promise<Checkin | null> {
+export async function recordCheckin(ownerKey: string, ownerName: string, now = Date.now(), opts: { defaultEnabled?: boolean } = {}): Promise<Checkin | null> {
   const before = await getCheckin(ownerKey);
+  const defaultEnabled = opts.defaultEnabled ?? true;
   if (!dbOn()) {
     mem.set(ownerKey, {
       ownerKey,
       ownerName: cleanName(ownerName),
-      enabled: before?.enabled ?? true,
+      enabled: before?.enabled ?? defaultEnabled,
       days: before?.days ?? CHECKIN_DEFAULT_DAYS,
       lastSeenAt: now,
       remindedAt: null,
@@ -110,7 +111,15 @@ export async function recordCheckin(ownerKey: string, ownerName: string, now = D
   const { error } = await adminClient()
     .from("safety_checkins")
     .upsert(
-      { owner_key: ownerKey, owner_name: cleanName(ownerName), last_seen_at: new Date(now).toISOString(), reminded_at: null, alerted_at: null, updated_at: new Date(now).toISOString() },
+      {
+        owner_key: ownerKey,
+        owner_name: cleanName(ownerName),
+        last_seen_at: new Date(now).toISOString(),
+        reminded_at: null,
+        alerted_at: null,
+        updated_at: new Date(now).toISOString(),
+        ...(!before && { enabled: defaultEnabled }),
+      },
       { onConflict: "owner_key" },
     );
   if (error) throw new Error(error.message);
@@ -227,8 +236,9 @@ export async function runCheckinSweep(now = Date.now(), limit = 300): Promise<{ 
     try {
       const deadline = deadlineOf(c);
       if (now < deadline - REMIND_BEFORE_MS) continue;
-      const contacts = await listContacts(c.ownerKey);
-      if (!contacts.length) {
+      const partner = c.ownerKey.startsWith("p_");
+      // App users need someone to alert; a partner's control room gets the incident regardless.
+      if (!partner && !(await listContacts(c.ownerKey)).length) {
         skipped++;
         continue; // nobody to alert; try again once they add someone
       }
@@ -238,22 +248,35 @@ export async function runCheckinSweep(now = Date.now(), limit = 300): Promise<{ 
         if (!(await claim(c, "alerted_at", now))) continue;
         const days = Math.floor((now - c.lastSeenAt) / DAY);
         const loc = c.lastLocation;
-        const send = await raiseAlert({
-          ownerKey: c.ownerKey,
-          ownerName: c.ownerName,
-          kind: "CHECKIN",
-          title: `${name} hasn't opened CoveyPay in ${days} days`,
-          body:
-            `${name} last opened CoveyPay on ${when(c.lastSeenAt)} and asked us to tell you if ${days} days passed without a check-in. ` +
-            `It may be nothing (a lost or flat phone), but please try to reach ${name} or people they're likely with. ` +
-            `If you can't, report it to SAPS on 10111.` +
-            (loc ? ` Last known location (${when(loc.at)}) is below.` : ""),
-          location: loc ? { lat: loc.lat, lng: loc.lng, accuracyM: loc.accuracyM } : null,
-        });
-        await send();
+        const title = `${name} hasn't checked in for ${days} days`;
+        const body =
+          `${name} last checked in on ${when(c.lastSeenAt)} and asked us to tell you if ${days} days passed without one. ` +
+          `It may be nothing (a lost or flat phone), but please try to reach ${name} or people they're likely with. ` +
+          `If you can't, report it to SAPS on 10111.` +
+          (loc ? ` Last known location (${when(loc.at)}) is below.` : "");
+        if (partner) {
+          const { partnerCheckinMissed } = await import("@/lib/partner/safety");
+          await partnerCheckinMissed(c, { title, body });
+        } else {
+          const send = await raiseAlert({
+            ownerKey: c.ownerKey,
+            ownerName: c.ownerName,
+            kind: "CHECKIN",
+            title: `${name} hasn't opened CoveyPay in ${days} days`,
+            body: body.replace("last checked in", "last opened CoveyPay").replace("without one", "without a check-in"),
+            location: loc ? { lat: loc.lat, lng: loc.lng, accuracyM: loc.accuracyM } : null,
+          });
+          await send();
+        }
         alerted++;
       } else if (!c.remindedAt) {
         if (!(await claim(c, "reminded_at", now))) continue;
+        if (partner) {
+          const { partnerCheckinReminder } = await import("@/lib/partner/safety");
+          await partnerCheckinReminder(c, deadline);
+          reminded++;
+          continue;
+        }
         const subs = await accountSubscriptions(c.ownerKey).catch(() => []);
         if (subs.length) {
           await sendToSubscriptions(subs, {
@@ -284,4 +307,14 @@ export async function openedAgainAlert(ownerKey: string, ownerName: string) {
     title: `${name} opened CoveyPay again`,
     body: `${name} opened the app on ${when(Date.now())}. Check in with them to be sure they're OK.`,
   });
+}
+
+/** Sandbox demos: mark the alert as sent now (so a later check-in reports "back again"). */
+export async function markCheckinAlerted(ownerKey: string, now = Date.now()) {
+  if (!dbOn()) {
+    const c = mem.get(ownerKey);
+    if (c) c.alertedAt = now;
+    return;
+  }
+  await adminClient().from("safety_checkins").update({ alerted_at: new Date(now).toISOString() }).eq("owner_key", ownerKey);
 }

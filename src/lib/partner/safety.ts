@@ -8,6 +8,9 @@ import { WalletError } from "@/lib/wallet/engine";
 import { ApiError, bool, cents, oneOf, REF_RE, sha256, str, type Body, type Partner } from "./core";
 import * as store from "./store";
 import type { CustomerRow } from "./store";
+import { forgetIncidents, OUTCOME_TEXT, recordIncidentEvent, updateIncident } from "./incidents";
+import { emit } from "./webhooks";
+import { eraseCheckin, getCheckin, markCheckinAlerted, recordCheckin, setCheckinSettings, toPublicCheckin, validDays, type Checkin } from "@/lib/safety/checkin";
 
 /**
  * The Safety API's work for one partner customer: guardians, duress mode,
@@ -19,7 +22,18 @@ export const DECOY_MAX = 5_000_00;
 
 const ownerKeyFor = (p: Partner, ref: string) => `p_${sha256(`${p.id}:${p.mode}:${ref}`).slice(0, 40)}`;
 
-export function customerJson(c: CustomerRow) {
+function checkinJson(ci: Checkin | null) {
+  const pub = toPublicCheckin(ci);
+  const on = !!ci && ci.enabled;
+  return {
+    enabled: on,
+    days: on ? pub.days : null,
+    last_checkin_at: pub.lastSeenAt ? new Date(pub.lastSeenAt).toISOString() : null,
+    deadline: on && pub.deadline ? new Date(pub.deadline).toISOString() : null,
+  };
+}
+
+export function customerJson(c: CustomerRow, ci?: Checkin | null) {
   const remaining = Math.max(0, c.decoy_balance_cents - c.duress_spent_cents);
   return {
     object: "customer",
@@ -34,6 +48,7 @@ export function customerJson(c: CustomerRow) {
       spent_cents: c.duress_active ? c.duress_spent_cents : 0,
       display_balance_cents: c.duress_active ? remaining : null,
     },
+    ...(ci !== undefined && { checkin: checkinJson(ci) }),
     created_at: c.created_at,
   };
 }
@@ -47,6 +62,10 @@ export async function getCustomer(p: Partner, ref: string): Promise<CustomerRow>
   const c = await findCustomer(p, ref);
   if (!c) throw new ApiError(404, "customer_not_found", `No customer with ref \`${ref}\`. Create it with POST /v1/customers first.`);
   return c;
+}
+
+export async function customerWithCheckin(c: CustomerRow) {
+  return customerJson(c, await getCheckin(c.owner_key));
 }
 
 /** Create, or update the name / settings of an existing one (safe to repeat). */
@@ -79,6 +98,19 @@ function firstNameOf(b: Body, required: boolean) {
 
 export async function updateCustomer(p: Partner, ref: string, b: Body) {
   const c = await getCustomer(p, ref);
+  if (b.checkin_days !== undefined) {
+    if (b.checkin_days === null) {
+      if (await getCheckin(c.owner_key)) await setCheckinSettings(c.owner_key, c.first_name, { enabled: false });
+    } else {
+      let days: number;
+      try {
+        days = validDays(b.checkin_days);
+      } catch {
+        throw new ApiError(400, "invalid_request", "`checkin_days` is 3–7, or null to turn the check-in alert off.", { field: "checkin_days" });
+      }
+      await setCheckinSettings(c.owner_key, c.first_name, { enabled: true, days });
+    }
+  }
   return patchCustomer(p, c, {
     firstName: firstNameOf(b, false),
     decoy: cents(b, "decoy_balance_cents", { min: DECOY_MIN, max: DECOY_MAX }),
@@ -101,7 +133,9 @@ async function patchCustomer(p: Partner, c: CustomerRow, v: { firstName?: string
 export async function deleteCustomer(p: Partner, ref: string) {
   const c = await getCustomer(p, ref);
   await eraseOwner(c.owner_key);
-  await store.deleteCustomerRow(p.id, p.mode, ref);
+  await eraseCheckin(c.owner_key);
+  await store.deleteCustomerRow(p.id, p.mode, ref); // incidents go with it
+  forgetIncidents(p, ref);
 }
 
 // ---------- guardians ----------
@@ -240,6 +274,9 @@ export async function duress(p: Partner, ref: string, b: Body) {
       const sent = location
         ? await send(p, c, "DURESS", `📍 New location for ${n}`, `${n} is still in safety mode. Don't phone ${n}. Call SAPS on 10111 and share the location.`, location)
         : { alert_sent: false, contacts_notified: 0 };
+      if (location) {
+        await recordIncidentEvent(p, c, { type: "DURESS", title: `${n} used the Safety PIN`, event: "location.updated", text: "New location from the customer's phone", location });
+      }
       return { customer: customerJson(c), started: false, ...sent };
     }
     const data = await store.updateCustomerRow(
@@ -260,6 +297,13 @@ export async function duress(p: Partner, ref: string, b: Body) {
       `${n} may be in danger or being forced to ${doing}. Safety mode is on: only ${centsToZar(now.decoy_balance_cents)} can be spent. Don't phone ${n}; it could make things worse. Call SAPS on 10111 and share the location.`,
       location,
     );
+    await recordIncidentEvent(p, now, {
+      type: "DURESS",
+      title: `${n} used the Safety PIN`,
+      event: "duress.started",
+      text: `Safety PIN used to ${doing}. Safety mode on: ${centsToZar(now.decoy_balance_cents)} can be spent.`,
+      location,
+    });
     return { customer: customerJson(now), started: true, ...sent };
   }
 
@@ -267,6 +311,14 @@ export async function duress(p: Partner, ref: string, b: Body) {
   const data = await store.updateCustomerRow(p.id, p.mode, ref, { duress_active: false, duress_started_at: null, duress_spent_cents: 0 }, { duress_active: true });
   if (!data) return { customer: customerJson(await getCustomer(p, ref)), ended: false, alert_sent: false, contacts_notified: 0 };
   const sent = await send(p, data, "SAFE", `${n} unlocked with the normal PIN`, `Safety mode is off. ${n}'s account is back to normal.`, location);
+  await recordIncidentEvent(p, data, {
+    type: "DURESS",
+    title: `${n} used the Safety PIN`,
+    event: "duress.ended",
+    text: "Unlocked with the normal PIN: safety mode off. (Could still be under pressure: the control room decides when to close.)",
+    location,
+    onlyIfOpen: true,
+  });
   return { customer: customerJson(data), ended: true, ...sent };
 }
 
@@ -298,6 +350,9 @@ export async function authorize(p: Partner, ref: string, b: Body) {
         location,
         { defer: true },
       );
+      after(() =>
+        recordIncidentEvent(p, c, { type: "DURESS", title: `${n} used the Safety PIN`, event: "duress.payment_declined", text: `Tried to pay ${centsToZar(amount)}${where}: declined ("Insufficient funds")`, location }),
+      );
       return { object: "duress_decision", duress_active: true, decision: "DECLINE", decline_message: "Insufficient funds", display_balance_cents: left, ...sent };
     }
     // Reserve the amount only if nobody else spent in between.
@@ -318,6 +373,9 @@ export async function authorize(p: Partner, ref: string, b: Body) {
       `Approved from the safety balance. Safety mode is still on: ${centsToZar(nowLeft)} left.`,
       location,
       { defer: true },
+    );
+    after(() =>
+      recordIncidentEvent(p, data, { type: "DURESS", title: `${n} used the Safety PIN`, event: "duress.payment_approved", text: `Paid ${centsToZar(amount)}${where} from the safety balance (${centsToZar(nowLeft)} left)`, location }),
     );
     return { object: "duress_decision", duress_active: true, decision: "APPROVE", decline_message: null, display_balance_cents: nowLeft, ...sent };
   }
@@ -393,6 +451,13 @@ export async function scoreTransaction(p: Partner, ref: string, b: Body) {
         `${flags.map((f) => f.text).join("; ")}. Latest: ${centsToZar(amount)}${merchant ? ` at ${merchant}` : ""}${how ? ` (${how}, ` : " ("}${status === "APPROVED" ? "approved" : "declined"}). Check that ${n} is OK.`,
         locationOf(b),
       );
+      await recordIncidentEvent(p, c, {
+        type: "ANOMALY",
+        title: `Unusual spending on ${n}'s account`,
+        event: "anomaly.flagged",
+        text: `${flags.map((f) => f.text).join("; ")}. Latest: ${centsToZar(amount)}${merchant ? ` at ${merchant}` : ""}.`,
+        location: locationOf(b),
+      });
       const codes = recent ? [...new Set([...c.last_anomaly_codes, ...flags.map((f) => f.code)])] : flags.map((f) => f.code);
       await store.updateCustomerRow(p.id, p.mode, ref, { last_anomaly_at: new Date(now).toISOString(), last_anomaly_codes: codes });
     }
@@ -405,4 +470,95 @@ export async function scoreTransaction(p: Partner, ref: string, b: Body) {
     flags: flags.map((f) => ({ code: f.code, text: f.text })),
     ...sent,
   };
+}
+
+// ---------- incidents (control room updates) ----------
+
+const hhmm = (iso: string) => new Intl.DateTimeFormat("en-ZA", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" }).format(Date.parse(iso));
+
+/** The control room moves an incident on; the customer's guardians hear each step (never the customer's phone). */
+export async function updateIncidentAndNotify(p: Partner, id: string, b: Body) {
+  const { incident, changed } = await updateIncident(p, id, b);
+  if (changed) {
+    const c = await store.getCustomerRow(p.id, p.mode, incident.customer_ref);
+    if (c) {
+      const n = c.first_name;
+      const who = incident.responder?.name ?? "Responders";
+      const ref = incident.responder?.reference ? ` (ref ${incident.responder.reference})` : "";
+      const msg = {
+        acknowledged: [`${p.name}'s control room has ${n}'s alert`, `They received it at ${hhmm(incident.updated_at)} and are handling it.`],
+        dispatched: [`🚓 Help is on the way to ${n}`, `${who}${ref} dispatched at ${hhmm(incident.updated_at)}. We'll tell you when they arrive.`],
+        on_scene: [`Responders have reached ${n}`, `${who} arrived at ${hhmm(incident.updated_at)}.`],
+        closed: [`${n}'s incident is closed`, `${p.name}'s control room closed it at ${hhmm(incident.updated_at)}: ${OUTCOME_TEXT[incident.outcome ?? "other"]}.`],
+      }[changed];
+      await send(p, c, "RESPONSE", msg[0], msg[1], null);
+    }
+  }
+  return incident;
+}
+
+// ---------- check-in alert for partner customers ----------
+
+/** The customer opened the partner's app: resets their countdown. */
+export async function partnerCheckin(p: Partner, ref: string) {
+  const c = await getCustomer(p, ref);
+  const before = await recordCheckin(c.owner_key, c.first_name, Date.now(), { defaultEnabled: false });
+  if (before?.alertedAt && before.enabled) {
+    const n = c.first_name;
+    await send(p, c, "SAFE", `${n} opened ${p.name} again`, `${n} checked in at ${hhmm(new Date().toISOString())}. Check in with them to be sure they're OK.`, null);
+    await recordIncidentEvent(p, c, { type: "CHECKIN_MISSED", title: "", event: "checkin.resumed", text: `${n} opened the app again`, onlyIfOpen: true });
+  }
+  return { object: "checkin", customer_ref: ref, ...checkinJson(await getCheckin(c.owner_key)) };
+}
+
+export async function partnerCheckinStatus(p: Partner, ref: string) {
+  const c = await getCustomer(p, ref);
+  return { object: "checkin", customer_ref: ref, ...checkinJson(await getCheckin(c.owner_key)) };
+}
+
+async function partnerFor(ownerKey: string): Promise<{ p: Partner; c: CustomerRow } | null> {
+  const found = await store.customerByOwnerKey(ownerKey);
+  if (!found) return null;
+  return { p: { id: found.customer.partner_id, name: found.partnerName, mode: found.customer.mode, keyId: "" }, c: found.customer };
+}
+
+/** Called by the check-in sweep for a partner customer whose time ran out. */
+export async function partnerCheckinMissed(ci: Checkin, text: { title: string; body: string }) {
+  const x = await partnerFor(ci.ownerKey);
+  if (!x) return;
+  const loc = ci.lastLocation;
+  await send(x.p, x.c, "CHECKIN", text.title, text.body, loc ? { lat: loc.lat, lng: loc.lng, accuracyM: loc.accuracyM } : null);
+  await recordIncidentEvent(x.p, x.c, {
+    type: "CHECKIN_MISSED",
+    title: `${x.c.first_name} missed their check-in`,
+    event: "checkin.missed",
+    text: `No check-in for ${ci.days} days (last: ${new Date(ci.lastSeenAt).toISOString()})${loc ? "; last known location attached" : ""}`,
+    location: loc ? { lat: loc.lat, lng: loc.lng, accuracyM: loc.accuracyM } : null,
+  });
+}
+
+/** A day before the deadline: the partner's app should remind the customer to open it. */
+export async function partnerCheckinReminder(ci: Checkin, deadline: number) {
+  const x = await partnerFor(ci.ownerKey);
+  if (!x) return;
+  await emit(x.p, "checkin.reminder_due", { customer: { ref: x.c.ref, first_name: x.c.first_name }, deadline: new Date(deadline).toISOString(), days: ci.days });
+}
+
+/** Sandbox only: act as if the customer's check-in just ran out (nobody waits 3 days in a demo). */
+export async function simulateMissedCheckin(p: Partner, ref: string) {
+  if (p.mode !== "test") throw new ApiError(403, "sandbox_only", "Only sandbox keys can simulate a missed check-in.");
+  const c = await getCustomer(p, ref);
+  let ci = await getCheckin(c.owner_key);
+  if (!ci?.enabled) {
+    await setCheckinSettings(c.owner_key, c.first_name, { enabled: true, days: ci?.days ?? 3 });
+    ci = await getCheckin(c.owner_key);
+  }
+  const n = c.first_name;
+  const days = ci!.days;
+  await markCheckinAlerted(c.owner_key);
+  await partnerCheckinMissed(ci!, {
+    title: `${n} hasn't checked in for ${days} days`,
+    body: `${n} asked us to tell you if ${days} days passed without a check-in. It may be nothing (a lost or flat phone), but please try to reach ${n}. If you can't, report it to SAPS on 10111.`,
+  });
+  return { object: "checkin", customer_ref: ref, simulated: true, ...checkinJson(await getCheckin(c.owner_key)) };
 }

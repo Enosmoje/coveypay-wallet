@@ -5,13 +5,14 @@
 
 export type Endpoint = {
   id: string;
-  group: "Customers" | "Guardians" | "Duress" | "Spending" | "Alerts" | "Utility";
+  group: "Customers" | "Guardians" | "Duress" | "Spending" | "Alerts" | "Check-in" | "Incidents" | "Webhooks" | "Utility";
   method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
   summary: string;
   description: string;
   body?: Record<string, unknown>;
   fields?: { name: string; type: string; required?: boolean; text: string }[];
+  query?: { name: string; type: string; text: string }[];
   response: Record<string, unknown>;
   idempotent?: boolean;
 };
@@ -25,6 +26,56 @@ const customerExample = {
   anomaly_alerts: true,
   duress: { active: false, started_at: null, spent_cents: 0, display_balance_cents: null },
   created_at: "2026-12-12T08:00:00.000Z",
+};
+
+const checkinExample = { enabled: true, days: 3, last_checkin_at: "2026-12-14T07:30:00.000Z", deadline: "2026-12-17T07:30:00.000Z" };
+const customerWithCheckin = { ...customerExample, checkin: checkinExample };
+
+const incidentExample = {
+  object: "incident",
+  id: "inc_4f1c9a2b7d3e8f6a0b5c",
+  type: "DURESS",
+  status: "dispatched",
+  title: "Thandi used the Safety PIN",
+  livemode: false,
+  customer: { ref: "cus_8841", first_name: "Thandi" },
+  last_location: { lat: -26.1952, lng: 28.0341, accuracy_m: 25, at: "2026-12-14T21:16:40.000Z" },
+  location_trail: [
+    { lat: -26.2041, lng: 28.0473, accuracy_m: 30, at: "2026-12-14T21:14:03.000Z" },
+    { lat: -26.1952, lng: 28.0341, accuracy_m: 25, at: "2026-12-14T21:16:40.000Z" },
+  ],
+  timeline: [
+    { at: "2026-12-14T21:14:03.000Z", event: "duress.started", text: "Safety PIN used to open their banking app. Safety mode on: R 1,500.00 can be spent.", by: "coveypay" },
+    { at: "2026-12-14T21:15:10.000Z", event: "duress.payment_declined", text: "Tried to pay R 5,000.00 at Shell Sandton: declined (\"Insufficient funds\")", by: "coveypay" },
+    { at: "2026-12-14T21:15:30.000Z", event: "status.acknowledged", text: "Control room received the alert", by: "partner" },
+    { at: "2026-12-14T21:16:02.000Z", event: "status.dispatched", text: "Responders dispatched (Unit 12)", by: "partner" },
+    { at: "2026-12-14T21:16:40.000Z", event: "location.updated", text: "New location from the customer's phone", by: "coveypay" },
+  ],
+  responder: { name: "Unit 12", reference: "JHB-4471" },
+  outcome: null,
+  created_at: "2026-12-14T21:14:03.000Z",
+  updated_at: "2026-12-14T21:16:40.000Z",
+  closed_at: null,
+};
+
+/** Shorter, for lists and updates (the full one is under "Get an incident"). */
+const incidentShort = {
+  ...incidentExample,
+  location_trail: [incidentExample.location_trail[1]],
+  timeline: [incidentExample.timeline[0], incidentExample.timeline[3]],
+};
+
+const webhookExample = {
+  object: "webhook",
+  id: "wh_9c2e4a1b7f3d5e8a0c6b",
+  url: "https://control.example.co.za/coveypay/events",
+  events: ["incident.created", "incident.updated", "incident.status_changed"],
+  enabled: true,
+  livemode: false,
+  consecutive_failures: 0,
+  last_success_at: null,
+  last_failure_at: null,
+  created_at: "2026-12-14T08:00:00.000Z",
 };
 
 export const ENDPOINTS: Endpoint[] = [
@@ -61,8 +112,8 @@ export const ENDPOINTS: Endpoint[] = [
     method: "GET",
     path: "/v1/customers/{ref}",
     summary: "Get a customer",
-    description: "Includes whether safety mode is on and the balance to show while it is.",
-    response: customerExample,
+    description: "Includes whether safety mode is on, the balance to show while it is, and the check-in alert's state.",
+    response: customerWithCheckin,
   },
   {
     id: "update-customer",
@@ -70,14 +121,15 @@ export const ENDPOINTS: Endpoint[] = [
     method: "PATCH",
     path: "/v1/customers/{ref}",
     summary: "Change settings",
-    description: "Change the first name, the decoy balance or unusual-spending alerts.",
-    body: { decoy_balance_cents: 100000, anomaly_alerts: true },
+    description: "Change the first name, the decoy balance, unusual-spending alerts or the check-in alert.",
+    body: { decoy_balance_cents: 100000, checkin_days: 3 },
     fields: [
       { name: "first_name", type: "string", text: "First name only." },
       { name: "decoy_balance_cents", type: "integer", text: "R 200 – R 5,000 in cents." },
       { name: "anomaly_alerts", type: "boolean", text: "Turn unusual-spending alerts on or off." },
+      { name: "checkin_days", type: "integer", text: "Turn on the check-in alert: 3–7 days without a check-in before an incident opens. `null` turns it off. Off by default." },
     ],
-    response: { ...customerExample, decoy_balance_cents: 100000 },
+    response: { ...customerWithCheckin, decoy_balance_cents: 100000 },
   },
   {
     id: "delete-customer",
@@ -260,35 +312,227 @@ export const ENDPOINTS: Endpoint[] = [
       ],
     },
   },
+
+  {
+    id: "checkin",
+    group: "Check-in",
+    method: "POST",
+    path: "/v1/customers/{ref}/checkin",
+    summary: "Record a check-in",
+    description:
+      "Call it whenever the customer opens your app and unlocks normally (never in safety mode). It resets their countdown. If they miss it for their chosen 3–7 days, CoveyPay alerts their guardians and opens a `CHECKIN_MISSED` incident with the last known location, even if the phone is off or gone. A day before, you get a `checkin.reminder_due` event so your app can remind them. If an alert already went out, guardians hear that the customer is back.",
+    response: { object: "checkin", customer_ref: "cus_8841", ...checkinExample },
+  },
+  {
+    id: "checkin-status",
+    group: "Check-in",
+    method: "GET",
+    path: "/v1/customers/{ref}/checkin",
+    summary: "Get check-in status",
+    description: "Whether the check-in alert is on, the last check-in and the deadline.",
+    response: { object: "checkin", customer_ref: "cus_8841", ...checkinExample },
+  },
+  {
+    id: "simulate-missed-checkin",
+    group: "Check-in",
+    method: "POST",
+    path: "/v1/customers/{ref}/checkin/simulate-missed",
+    summary: "Simulate a missed check-in (sandbox)",
+    description: "Sandbox keys only. Acts as if the customer's check-in just ran out: guardians get the alert and a `CHECKIN_MISSED` incident opens, so you can test your control room without waiting days.",
+    response: { object: "checkin", customer_ref: "cus_8841", simulated: true, ...checkinExample },
+  },
+  {
+    id: "list-incidents",
+    group: "Incidents",
+    method: "GET",
+    path: "/v1/incidents",
+    summary: "List incidents",
+    description:
+      "Incidents for your control room, most recently changed first. CoveyPay opens one when a silent trigger fires (Safety PIN, missed check-in, unusual spending) and adds payments tried, new locations and other news to it. A customer has at most one open incident. Prefer webhooks to polling.",
+    query: [
+      { name: "status", type: "string", text: "`open` (default: not closed yet), `closed` or `all`." },
+      { name: "customer_ref", type: "string", text: "Only this customer's incidents." },
+      { name: "limit", type: "integer", text: "1–100, default 50." },
+    ],
+    response: { object: "list", data: [incidentShort] },
+  },
+  {
+    id: "get-incident",
+    group: "Incidents",
+    method: "GET",
+    path: "/v1/incidents/{id}",
+    summary: "Get an incident",
+    description: "The incident with its full timeline and location trail (up to 100 points).",
+    response: incidentExample,
+  },
+  {
+    id: "update-incident",
+    group: "Incidents",
+    method: "PATCH",
+    path: "/v1/incidents/{id}",
+    summary: "Update an incident",
+    description:
+      "Your control room moves the incident forward: `acknowledged` → `dispatched` → `on_scene` → `closed` (steps can be skipped, never undone). Add a note or the responder's details at any time. The customer's guardians are told about each step; the customer's phone never is. CoveyPay doesn't dispatch anyone: your PSIRA-registered responders do.",
+    body: { status: "dispatched", responder: { name: "Unit 12", reference: "JHB-4471" }, note: "Closest vehicle, ETA 8 min" },
+    fields: [
+      { name: "status", type: "string", text: "`acknowledged`, `dispatched`, `on_scene` or `closed`." },
+      { name: "note", type: "string", text: "Up to 500 characters, for the timeline. Guardians don't see notes." },
+      { name: "responder", type: "object", text: "`{ name?, reference? }`: who is responding and your job reference." },
+      { name: "outcome", type: "string", text: "Needed when closing: `safe`, `false_alarm`, `referred_to_saps` or `other`." },
+    ],
+    response: incidentShort,
+  },
+  {
+    id: "create-webhook",
+    group: "Webhooks",
+    method: "POST",
+    path: "/v1/webhooks",
+    summary: "Register a webhook",
+    description:
+      "CoveyPay POSTs events to this HTTPS address the moment they happen. The answer includes the signing `secret` once: store it to verify signatures (see Webhook events and signatures). Up to 5 per key mode.",
+    body: { url: "https://control.example.co.za/coveypay/events", events: ["incident.created", "incident.updated", "incident.status_changed"] },
+    fields: [
+      { name: "url", type: "string", required: true, text: "A public `https://` address on port 443." },
+      { name: "events", type: "array", text: "Event types to receive, or `[\"*\"]` for all (the default)." },
+    ],
+    response: { ...webhookExample, secret: "whsec_k3Jq…" },
+    idempotent: true,
+  },
+  {
+    id: "list-webhooks",
+    group: "Webhooks",
+    method: "GET",
+    path: "/v1/webhooks",
+    summary: "List webhooks",
+    description: "Your endpoints, without their secrets, with their recent delivery health.",
+    response: { object: "list", data: [webhookExample] },
+  },
+  {
+    id: "delete-webhook",
+    group: "Webhooks",
+    method: "DELETE",
+    path: "/v1/webhooks/{id}",
+    summary: "Delete a webhook",
+    description: "Stops all deliveries to that address, including retries.",
+    response: { object: "webhook", id: "wh_9c2e4a1b7f3d5e8a0c6b", deleted: true },
+  },
+  {
+    id: "test-webhook",
+    group: "Webhooks",
+    method: "POST",
+    path: "/v1/webhooks/{id}/test",
+    summary: "Send a test event",
+    description: "Sends a signed `ping` event now and tells you what your server answered.",
+    response: { object: "webhook_test", webhook_id: "wh_9c2e4a1b7f3d5e8a0c6b", event_id: "evt_1a2b…", delivered: true, status_code: 200, error: null },
+  },
+  {
+    id: "webhook-deliveries",
+    group: "Webhooks",
+    method: "GET",
+    path: "/v1/webhooks/{id}/deliveries",
+    summary: "List recent deliveries",
+    description: "The last 25 deliveries to this endpoint: status, attempts, your server's answer and the next retry.",
+    response: {
+      object: "list",
+      data: [
+        {
+          object: "webhook_delivery",
+          id: "6f1e…",
+          event_id: "evt_1a2b…",
+          event_type: "incident.created",
+          status: "delivered",
+          attempts: 1,
+          last_status_code: 200,
+          last_error: null,
+          next_attempt_at: null,
+          created_at: "2026-12-14T21:14:03.000Z",
+          delivered_at: "2026-12-14T21:14:03.000Z",
+        },
+      ],
+    },
+  },
 ];
+
+/** Events sent to webhooks. */
+export const WEBHOOK_EVENTS: { type: string; text: string }[] = [
+  { type: "incident.created", text: "A silent trigger opened a new incident. `data.incident` is the full incident." },
+  { type: "incident.updated", text: "News on an open incident: a payment tried in safety mode, a new location, the customer unlocking normally. `data.change` is the new timeline entry." },
+  { type: "incident.status_changed", text: "Your control room changed the status, added a note or responder details. `data.changes` lists the new timeline entries." },
+  { type: "checkin.reminder_due", text: "A customer's check-in runs out in 24 hours: remind them in your app. `data.customer`, `data.deadline`." },
+  { type: "ping", text: "Sent only by POST /v1/webhooks/{id}/test." },
+];
+
+export const WEBHOOK_SIGNING = {
+  headers: [
+    { name: "webhook-id", text: "The event id (`evt_…`). Same on every retry: use it to ignore repeats." },
+    { name: "webhook-timestamp", text: "Seconds since 1970 when this attempt was sent. Reject if more than 5 minutes off." },
+    { name: "webhook-signature", text: "`v1,` + base64 HMAC-SHA256 of `{id}.{timestamp}.{raw body}`, keyed with the base64-decoded part of your secret after `whsec_`." },
+  ],
+  retries:
+    "Any 2xx answer within 5 seconds counts as delivered. Otherwise we retry after 5 s, 1 min, 5 min, 30 min, 2 h, 6 h and 24 h. The format follows the Standard Webhooks specification, so its libraries can verify it.",
+  verify: `import { createHmac, timingSafeEqual } from "node:crypto";
+
+// rawBody: the request body exactly as received (before JSON.parse)
+function verify(secret, headers, rawBody) {
+  const id = headers["webhook-id"], ts = headers["webhook-timestamp"];
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const want = createHmac("sha256", key).update(\`\${id}.\${ts}.\${rawBody}\`).digest("base64");
+  return headers["webhook-signature"].split(" ").some((s) => {
+    const got = s.split(",")[1] ?? "";
+    return got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
+  });
+}`,
+  example: {
+    id: "evt_5d2a9c1e7b3f4a6d8e0c1b2a",
+    type: "incident.created",
+    created_at: "2026-12-14T21:14:03.000Z",
+    livemode: false,
+    data: { incident: { object: "incident", id: "inc_4f1c9a2b7d3e8f6a0b5c", type: "DURESS", status: "open", title: "Thandi used the Safety PIN", customer: { ref: "cus_8841", first_name: "Thandi" } } },
+  },
+};
+
 
 export const ERROR_CODES: { status: number; code: string; text: string }[] = [
   { status: 400, code: "invalid_request / invalid_json", text: "A field is missing or wrong; `field` names it." },
   { status: 401, code: "missing_api_key / invalid_api_key", text: "No key, or the key is wrong or revoked." },
-  { status: 403, code: "live_not_enabled", text: "Live keys work only after approval." },
-  { status: 404, code: "customer_not_found / contact_not_found / not_found", text: "Nothing at that ref, id or path." },
+  { status: 403, code: "live_not_enabled / sandbox_only", text: "Live keys work only after approval; some test tools work only with sandbox keys." },
+  { status: 404, code: "customer_not_found / contact_not_found / incident_not_found / webhook_not_found / not_found", text: "Nothing at that ref, id or path." },
   { status: 409, code: "idempotency_conflict / conflict", text: "Key reused for a different request, or a clash: retry." },
+  { status: 409, code: "invalid_transition / incident_closed", text: "Incident statuses only move forward; a closed incident can't change." },
   { status: 413, code: "too_large", text: "Bodies are limited to 16 KB." },
   { status: 429, code: "rate_limited", text: "Daily limit reached (sandbox 2,000; live 200,000)." },
   { status: 500, code: "server_error", text: "Our fault. Safe to retry with the same Idempotency-Key." },
 ];
 
+/** Endpoints that answer 201 Created. */
+export const CREATED = ["create-customer", "add-contact", "create-webhook"];
+
 export function openApiSpec(origin: string) {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const e of ENDPOINTS) {
     const p = e.path.replace(/^\/v1/, "");
-    const params = [...e.path.matchAll(/\{(\w+)\}/g)].map((m) => ({
-      name: m[1],
-      in: "path",
-      required: true,
-      schema: { type: "string" },
-      description: m[1] === "ref" ? "Your customer reference" : "Contact id",
-    }));
+    const idName = e.path.startsWith("/v1/incidents") ? "Incident id" : e.path.startsWith("/v1/webhooks") ? "Webhook id" : "Contact id";
+    const params = [
+      ...[...e.path.matchAll(/\{(\w+)\}/g)].map((m) => ({
+        name: m[1],
+        in: "path",
+        required: true,
+        schema: { type: "string" },
+        description: m[1] === "ref" ? "Your customer reference" : idName,
+      })),
+      ...(e.query ?? []).map((q) => ({ name: q.name, in: "query", required: false, schema: { type: q.type }, description: q.text })),
+    ];
     const headers = e.idempotent
       ? [{ name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 100 }, description: "Retries with the same key return the first response." }]
       : [];
     const properties = Object.fromEntries(
-      (e.fields ?? []).map((f) => [f.name, { type: f.type === "integer" ? "integer" : f.type === "boolean" ? "boolean" : f.type === "object" ? "object" : "string", description: f.text }]),
+      (e.fields ?? []).map((f) => [
+        f.name,
+        f.type === "array"
+          ? { type: "array", items: { type: "string" }, description: f.text }
+          : { type: f.type === "integer" ? "integer" : f.type === "boolean" ? "boolean" : f.type === "object" ? "object" : "string", description: f.text },
+      ]),
     );
     const required = (e.fields ?? []).filter((f) => f.required).map((f) => f.name);
     (paths[p] ??= {})[e.method.toLowerCase()] = {
@@ -304,7 +548,7 @@ export function openApiSpec(origin: string) {
         },
       }),
       responses: {
-        [e.id === "create-customer" || e.id === "add-contact" ? "201" : "200"]: { description: "OK", content: { "application/json": { example: e.response } } },
+        [CREATED.includes(e.id) ? "201" : "200"]: { description: "OK", content: { "application/json": { example: e.response } } },
         default: { description: "Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
       },
     };
@@ -313,9 +557,9 @@ export function openApiSpec(origin: string) {
     openapi: "3.1.0",
     info: {
       title: "CoveyPay Safety API",
-      version: "1.0.0",
+      version: API_VERSION,
       description:
-        "Duress (Safety PIN) mode, guardian alerts and unusual-spending checks for your banking or wallet app. Amounts are integer cents in ZAR. Sandbox keys (cps_test_…) never send SMS and mark every alert as a sandbox test.",
+        "Duress (Safety PIN) mode, guardian alerts, check-in alerts and unusual-spending checks for banking, wallet, insurance and security apps, with incidents and signed webhooks for control rooms. Amounts are integer cents in ZAR. Sandbox keys (cps_test_…) never send SMS and mark every alert as a sandbox test.",
       contact: { name: "CoveyPay", url: `${origin}/developers` },
     },
     servers: [{ url: `${origin}/api/partner/v1`, description: "CoveyPay Safety API" }],
@@ -338,7 +582,7 @@ export function openApiSpec(origin: string) {
   };
 }
 
-export const API_VERSION = "1.0.0";
+export const API_VERSION = "1.1.0";
 
 /** Rules every integrator needs. Text uses `backticks` for code. Shared by /developers and the reference. */
 export const GUIDE: { title: string; text: string }[] = [
