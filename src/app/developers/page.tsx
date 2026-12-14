@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BellRing, FileJson, KeyRound, Lock, ShieldAlert, Activity, Users } from "lucide-react";
+import { ArrowRight, BellRing, BookOpen, FileJson, KeyRound, Lock, ShieldAlert, Activity, Users } from "lucide-react";
 import { Disclaimer, Logo } from "@/components/Logo";
-import { ERROR_CODES } from "@/lib/partner/spec";
+import { ERROR_CODES, GUIDE } from "@/lib/partner/spec";
 import { DevConsole } from "./DevConsole";
 
 export const metadata: Metadata = {
@@ -79,6 +79,12 @@ export default function Developers() {
               >
                 <FileJson className="h-4 w-4" aria-hidden /> OpenAPI spec
               </a>
+              <a
+                href="/developers/reference"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl px-4 font-medium text-silver-100 ring-1 ring-white/25 hover:bg-white/10"
+              >
+                <BookOpen className="h-4 w-4" aria-hidden /> API reference (web &amp; PDF)
+              </a>
             </div>
           </div>
         </section>
@@ -131,21 +137,11 @@ export default function Developers() {
             Good to know
           </h2>
           <div className="grid gap-4 md:grid-cols-2">
-            <Info title="Keys and modes">
-              Send <code>Authorization: Bearer cps_test_…</code> on every call. Sandbox keys mark every alert as a test and never send SMS. Live keys
-              (<code>cps_live_…</code>) are issued after a security review and a signed operator agreement. Keep keys on your servers, never in an app.
-            </Info>
-            <Info title="Retries">
-              Add an <code>Idempotency-Key</code> header to POST calls. If you retry with the same key you get the first answer back (with{" "}
-              <code>Idempotent-Replayed: true</code>), so a payment decision or alert is never doubled.
-            </Info>
-            <Info title="Money">
-              Amounts are whole cents in rand: <code>25000</code> is R 250.00. Decimals are rejected.
-            </Info>
-            <Info title="Personal information (POPIA)">
-              We only need your own customer reference, a first name, guardians&apos; names and optional phone numbers, and location only during an alert.
-              CoveyPay acts as your operator. DELETE a customer to erase everything about them.
-            </Info>
+            {GUIDE.map((g) => (
+              <Info key={g.title} title={g.title}>
+                {g.text.split(/(`[^`]+`)/).map((part, i) => (part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part))}
+              </Info>
+            ))}
           </div>
 
           <div className="min-w-0 overflow-x-auto rounded-2xl border border-mist-deep bg-white" tabIndex={0} role="region" aria-label="Error codes">

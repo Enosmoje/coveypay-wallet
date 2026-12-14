@@ -83,3 +83,70 @@ main .grid > * { min-width: 0; }
   outline: 3px solid #1ba1b5;
   outline-offset: 2px;
 }
+
+/* ---------- API reference (/developers/reference) ---------- */
+.api-ref code {
+  border-radius: 0.25rem;
+  background: rgb(241 245 249);
+  padding: 0 0.25rem;
+  font-size: 0.85em;
+  color: rgb(15 23 42);
+  overflow-wrap: anywhere;
+}
+.api-ref pre.code {
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  background: rgb(15 23 42);
+  color: rgb(226 232 240);
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .api-ref {
+    font-size: 10.5pt;
+  }
+  .api-ref p {
+    orphans: 3;
+    widows: 3;
+  }
+  .api-ref pre.code {
+    background: rgb(248 250 252);
+    color: rgb(15 23 42);
+    border: 1px solid rgb(226 232 240);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 8pt;
+  }
+  html,
+  body {
+    background: white !important;
+  }
+  .api-ref {
+    min-height: 0 !important;
+  }
+  .api-ref .avoid-break,
+  .api-ref figure,
+  .api-ref tr {
+    break-inside: avoid;
+  }
+  .api-ref h2,
+  .api-ref h3,
+  .api-ref .endpoint > p,
+  .api-ref figcaption,
+  .api-ref caption {
+    break-after: avoid;
+  }
+  .api-ref a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

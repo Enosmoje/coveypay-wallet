@@ -337,3 +337,26 @@ export function openApiSpec(origin: string) {
     },
   };
 }
+
+export const API_VERSION = "1.0.0";
+
+/** Rules every integrator needs. Text uses `backticks` for code. Shared by /developers and the reference. */
+export const GUIDE: { title: string; text: string }[] = [
+  {
+    title: "Keys and modes",
+    text: "Send `Authorization: Bearer cps_test_…` on every call. Sandbox keys mark every alert as a test and never send SMS. Live keys (`cps_live_…`) are issued after a security review and a signed operator agreement. Keep keys on your servers, never in an app.",
+  },
+  {
+    title: "Retries",
+    text: "Add an `Idempotency-Key` header to POST calls. If you retry with the same key you get the first answer back (with `Idempotent-Replayed: true`), so a payment decision or alert is never doubled.",
+  },
+  { title: "Money", text: "Amounts are whole cents in rand: `25000` is R 250.00. Decimals are rejected." },
+  {
+    title: "Personal information (POPIA)",
+    text: "We only need your own customer reference, a first name, guardians' names and optional phone numbers, and location only during an alert. CoveyPay acts as your operator. DELETE a customer to erase everything about them.",
+  },
+  {
+    title: "Limits",
+    text: "Requests are limited per key per day: sandbox 2,000, live 200,000 (resets at midnight SAST). Bodies are limited to 16 KB. Every response has a `Request-Id` header (errors also carry `request_id` in the body); quote it when you contact us.",
+  },
+];
