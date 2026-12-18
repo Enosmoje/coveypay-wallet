@@ -5,6 +5,7 @@
 //
 // Uses a fresh CoveyPay sandbox key each run (self-serve sign-up).
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import vm from "node:vm";
 
 const base = (process.argv[2] || "http://localhost:3100").replace(/\/$/, "");
@@ -124,8 +125,13 @@ check("same transaction twice is not double counted", card.logs.length === 2, ca
 card = load({ ...env, coveypayApiUrl: "http://127.0.0.1:9/api/partner/v1" });
 [ok, ms] = await timed(() => card.beforeTransaction(auth(250000)));
 check(`CoveyPay down: approved (${ms} ms)`, ok === true && ms < 1700, card.logs);
-card = load({ ...env, coveypayApiUrl: "http://127.0.0.1:3998/api/partner/v1" });
+// A server that takes 3 s to answer (started here, so the test needs nothing else).
+const slow = createServer((_req, res) => setTimeout(() => res.end("{}"), 3000));
+await new Promise((r) => slow.listen(0, "127.0.0.1", r));
+card = load({ ...env, coveypayApiUrl: `http://127.0.0.1:${slow.address().port}/api/partner/v1` });
 [ok, ms] = await timed(() => card.beforeTransaction(auth(250000)));
+slow.closeAllConnections();
+slow.close();
 check(`CoveyPay slow (3 s): approved at the 1.5 s cut-off (${ms} ms)`, ok === true && ms >= 1400 && ms < 1900, card.logs);
 card = load({ ...env, coveypayApiKey: "cps_test_wrongwrongwrongwrongwrongwrong12" });
 [ok] = await timed(() => card.beforeTransaction(auth(250000)));
