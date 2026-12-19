@@ -118,7 +118,9 @@ returns table (service text, api_key text, environment text)
 language plpgsql security definer set search_path = public as $$
 declare canary text;
 begin
-  perform public._trip('honeytoken', 'api_credentials read');
+  -- Table reads (GET) run read-only, so this log write fails there; the canary
+  -- key still goes out, and USING it trips the app-side wire.
+  begin perform public._trip('honeytoken', 'api_credentials read'); exception when others then null; end;
   select decrypted_secret into canary from vault.decrypted_secrets where name = 'honeytoken_partner_key';
   return query select 'coveypay-partner-api'::text, coalesce(canary, 'cps_live_unavailable'), 'production'::text;
 end $$;

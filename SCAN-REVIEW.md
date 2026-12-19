@@ -64,7 +64,8 @@ Adapted from the honeypot / shadow-block migrations used on other sites (`supaba
   view `api_credentials`. Calling any of them logs the caller and blocks their IP (and signed-in
   account). Expected scanner/advisor notes: "security definer function executable by anon" and
   "security definer view". That is the point; they only write a log row.
-- **Canary key**: the fake credentials view hands out a `cps_live_…` key kept in Supabase Vault (not in
+- **Canary key**: reading the view itself can't be logged (the database API runs reads read-only), so the
+  real wire is the key it hands out: the fake credentials view returns a `cps_live_…` key kept in Supabase Vault (not in
   this code). Anyone who *uses* it on the Safety API trips a second wire. The app only knows its SHA-256
   (`HONEYTOKEN_KEY_SHA256`).
 - **Decoy API routes**: `/api/admin/export-users`, `/api/internal/keys`, `/api/debug/env`, listed in
