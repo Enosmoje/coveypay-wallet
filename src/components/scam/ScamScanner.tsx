@@ -142,14 +142,14 @@ export function ScanReport({ result, compact, action }: { result: ScanResult; co
 
       {shown ? (
         <ul className="space-y-1.5">
-          {shown.map((f, i) => <FindingRow key={i} f={f} />)}
+          {shown.map((f) => <FindingRow key={`${f.category}:${f.label}:${f.detail}`} f={f} />)}
         </ul>
       ) : (
         <div className="space-y-3">
           {groups.map(([cat, fs]) => (
             <div key={cat}>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{cat}</p>
-              <ul className="space-y-1.5">{fs.map((f, i) => <FindingRow key={i} f={f} />)}</ul>
+              <ul className="space-y-1.5">{fs.map((f) => <FindingRow key={`${f.category}:${f.label}:${f.detail}`} f={f} />)}</ul>
             </div>
           ))}
         </div>

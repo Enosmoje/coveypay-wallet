@@ -75,8 +75,8 @@ export function LivenessScanner({
           },
         }),
       });
-      const data = await res.json();
-      if (data.passed) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.passed) {
         setPhase("passed");
         onPassed?.({ video: tracking.videoRef.current, lastSignals: lastSignalsRef.current });
       } else {

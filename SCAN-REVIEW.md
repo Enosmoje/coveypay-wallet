@@ -77,3 +77,17 @@ Adapted from the honeypot / shadow-block migrations used on other sites (`supaba
 - **Alerts**: a digest email to `CONTACT_TO_EMAIL` at most every 15 minutes for database trips, the
   canary key and signed-in accounts (anonymous decoy-route hits from internet scanners are logged only).
 - **Admin**: `/admin/security` lists trips and blocks, with Unblock buttons. Events are kept 90 days.
+
+## Second scan (19 Dec 2026, 12:36): 0 critical, 0 high, 14 medium, 18 low
+
+Down from 1 high, 18 medium, 27 low. What's left, and what was done:
+
+| Finding | Result |
+|---|---|
+| postcss@8.4.31 (medium) | **False alarm.** The installed version is 8.5.35 (`npm ls postcss`, `npm audit`: 0). The scanner reads the line in `package-lock.json` where Next.js *asks* for 8.4.31; only Next.js 16 asks for a fixed version. Next.js was still updated 15.5.29 → 15.5.31 (latest 15.x patch). |
+| Supabase `.or()` string (medium) | **Removed**: the retry query is now two plain queries. |
+| Circular imports (2, low) | **Removed**: shared contact types moved to `src/lib/contact/types.ts`; the check-in sweep gets the partner handlers from the cron route instead of importing them. |
+| Empty catch blocks (5, low) | **Fixed where it mattered**: copy/share failures now tell the person (a cancelled share menu isn't an error); the lock screen now stays locked with "Couldn't reach CoveyPay" if its status check fails, instead of looking unlocked (the server enforced the PIN either way). |
+| JSON.parse in `scan.ts`, fetch without `res.ok` in the liveness check (low) | **Hardened** (own try/catch; `res.ok` checked). |
+| Array index keys in the store scanner (2, low) | **Fixed**: keyed by finding. The other 4 are fixed text split once, where index keys are correct. |
+| "No auth check" on 8 routes, `DevConsole` code sample, `current-password`, Investec `fetch` without await, SSRF pattern in `safeFetch.ts` | **False alarms**, unchanged; see the first table above. |

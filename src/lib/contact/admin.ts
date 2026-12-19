@@ -2,41 +2,16 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { adminClient, supabaseConfigured } from "@/lib/supabase/server";
 import { contactMem } from "./store";
-import type { Topic } from "./topics";
 
 /** Reading and answering business enquiries (admin only: callers check access). */
 
-export const STATUSES = ["NEW", "REPLIED", "CLOSED", "SPAM"] as const;
-export type Status = (typeof STATUSES)[number];
+export { STATUSES, type Status } from "./types";
+import type { Status } from "./types";
 
-export type Message = {
-  id: string;
-  topic: Topic;
-  name: string;
-  email: string;
-  company: string | null;
-  role: string | null;
-  phone: string | null;
-  message: string;
-  status: Status;
-  emailed: boolean;
-  read_at: string | null;
-  replied_at: string | null;
-  created_at: string;
-  source: "FORM" | "EMAIL";
-  subject: string | null;
-  email_message_id: string | null;
-};
+export type { Message, Reply } from "./types";
+import type { Message, Reply } from "./types";
 
-export type Reply = {
-  id: string;
-  message_id: string;
-  body: string;
-  sent_by: string;
-  email_status: "SENT" | "FAILED" | "NOT_CONFIGURED";
-  email_error: string | null;
-  created_at: string;
-};
+
 
 const COLS = "id, topic, name, email, company, role, phone, message, status, emailed, read_at, replied_at, created_at, source, subject, email_message_id";
 const on = () => supabaseConfigured();

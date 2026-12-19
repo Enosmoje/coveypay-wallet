@@ -36,13 +36,19 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   /** After a fingerprint / face / eye check: ask for the PIN if one is set. */
   async function afterScan() {
     try {
-      const s: Status = await fetch("/api/auth/status", { cache: "no-store" }).then((r) => r.json());
+      const res = await fetch("/api/auth/status", { cache: "no-store" });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      const s: Status = await res.json();
       if (s.needPin) {
         setErr(null);
         setMode("pin");
         return;
       }
-    } catch {}
+    } catch {
+      // Stay locked: the server enforces the PIN anyway, so don't look unlocked.
+      setErr("Couldn't reach CoveyPay. Check your connection and try again.");
+      return;
+    }
     onUnlocked();
   }
 

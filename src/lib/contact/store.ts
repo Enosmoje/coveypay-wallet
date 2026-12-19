@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { adminClient, supabaseConfigured } from "@/lib/supabase/server";
 import { TOPICS, topicLabel, type Topic } from "./topics";
+import type { Message, Reply } from "./types";
 
 /**
  * Business enquiries. Saved in Supabase (in memory without a database), and
@@ -28,8 +29,8 @@ export type Enquiry = {
   message: string;
 };
 
-type MemMessage = import("./admin").Message & { ipHash: string };
-type Mem = { messages: MemMessage[]; replies: import("./admin").Reply[] };
+type MemMessage = Message & { ipHash: string };
+type Mem = { messages: MemMessage[]; replies: Reply[] };
 /** In-memory store for local demo mode (no database). */
 export const contactMem = (): Mem => ((globalThis as { __cpContact?: Mem }).__cpContact ??= { messages: [], replies: [] });
 
@@ -209,7 +210,9 @@ export async function sendReplyEmail(input: {
       try {
         const j = JSON.parse(detail) as { message?: string };
         if (j.message) msg = j.message;
-      } catch {}
+      } catch {
+        /* not JSON: keep the status-code message */
+      }
       return { status: "FAILED", error: msg.slice(0, 300) };
     }
     return { status: "SENT", error: null };

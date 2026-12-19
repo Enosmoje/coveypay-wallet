@@ -370,18 +370,12 @@ export async function runWebhookSweep(limit = 100): Promise<{ due: number; deliv
   let due: DeliveryRow[];
   if (!on()) due = mem.deliveries.filter((d) => d.status === "pending" && d.next_attempt_at! <= nowIso && (d.attempts > 0 || d.created_at < stale)).slice(0, limit);
   else {
-    const { data, error } = await db()
-      .from("partner_webhook_deliveries")
-      .select("*")
-      .eq("status", "pending")
-      .lte("next_attempt_at", nowIso)
-      // `stale` is an ISO time made here on the server, never user input.
-      .or(`attempts.gt.0,created_at.lt.${stale}`)
-      .order("next_attempt_at")
-      .limit(limit)
-      .returns<DeliveryRow[]>();
-    fail(error);
-    due = data ?? [];
+    // Two plain queries: retries that are due, and first tries that never ran.
+    const base = () => db().from("partner_webhook_deliveries").select("*").eq("status", "pending").lte("next_attempt_at", nowIso).order("next_attempt_at").limit(limit);
+    const [retries, missed] = await Promise.all([base().gt("attempts", 0).returns<DeliveryRow[]>(), base().eq("attempts", 0).lt("created_at", stale).returns<DeliveryRow[]>()]);
+    fail(retries.error);
+    fail(missed.error);
+    due = [...(retries.data ?? []), ...(missed.data ?? [])].slice(0, limit);
     // Old history goes after 30 days.
     await db().from("partner_webhook_deliveries").delete().lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).neq("status", "pending");
   }

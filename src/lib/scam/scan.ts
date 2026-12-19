@@ -347,7 +347,12 @@ async function aiAudit(domain: string, title: string, text: string, sofar: Findi
     if (!res.ok) return null;
     const data = await res.json();
     const raw = data.content?.find((c: { type: string }) => c.type === "text")?.text ?? "";
-    const json = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    let json: { adjustment?: unknown; signals?: unknown };
+    try {
+      json = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    } catch {
+      return null; // the AI's answer wasn't valid JSON: fall back to the rule-based checks
+    }
     const adj = Math.max(-30, Math.min(10, Math.trunc(Number(json.adjustment) || 0)));
     const signals: Finding[] = (Array.isArray(json.signals) ? json.signals : []).slice(0, 4).map(
       (s: { label?: string; detail?: string; severity?: string }) => ({

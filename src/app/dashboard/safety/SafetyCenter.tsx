@@ -426,7 +426,9 @@ export function SafetyCenter() {
                       await navigator.clipboard.writeText(inviteText);
                       toast("Message copied");
                     }
-                  } catch {}
+                  } catch (e) {
+                    if ((e as Error).name !== "AbortError") toast("Couldn't share or copy the message. Try the WhatsApp or SMS button.");
+                  }
                 }}
               >
                 <Copy className="h-4 w-4" aria-hidden /> Share or copy

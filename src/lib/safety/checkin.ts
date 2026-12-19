@@ -226,7 +226,17 @@ async function claim(c: Checkin, field: "reminded_at" | "alerted_at", now: numbe
   return (data ?? []).length === 1;
 }
 
-export async function runCheckinSweep(now = Date.now(), limit = 300): Promise<{ checked: number; reminded: number; alerted: number; skipped: number }> {
+/** Partner customers (owner keys "p_…") are handled by the partner Safety API; the cron route passes these in. */
+export type PartnerCheckinHooks = {
+  missed: (c: Checkin, text: { title: string; body: string }) => Promise<void>;
+  reminder: (c: Checkin, deadline: number) => Promise<void>;
+};
+
+export async function runCheckinSweep(
+  now = Date.now(),
+  limit = 300,
+  partnerHooks?: PartnerCheckinHooks,
+): Promise<{ checked: number; reminded: number; alerted: number; skipped: number }> {
   const rows = await candidates(now, limit);
   let reminded = 0,
     alerted = 0,
@@ -255,8 +265,8 @@ export async function runCheckinSweep(now = Date.now(), limit = 300): Promise<{ 
           `If you can't, report it to SAPS on 10111.` +
           (loc ? ` Last known location (${when(loc.at)}) is below.` : "");
         if (partner) {
-          const { partnerCheckinMissed } = await import("@/lib/partner/safety");
-          await partnerCheckinMissed(c, { title, body });
+          if (!partnerHooks) continue;
+          await partnerHooks.missed(c, { title, body });
         } else {
           const send = await raiseAlert({
             ownerKey: c.ownerKey,
@@ -272,8 +282,8 @@ export async function runCheckinSweep(now = Date.now(), limit = 300): Promise<{ 
       } else if (!c.remindedAt) {
         if (!(await claim(c, "reminded_at", now))) continue;
         if (partner) {
-          const { partnerCheckinReminder } = await import("@/lib/partner/safety");
-          await partnerCheckinReminder(c, deadline);
+          if (!partnerHooks) continue;
+          await partnerHooks.reminder(c, deadline);
           reminded++;
           continue;
         }

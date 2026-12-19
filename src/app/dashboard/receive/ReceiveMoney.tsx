@@ -37,7 +37,9 @@ function CopyRow({ label, value, mono = false }: { label: string; value: string;
             await navigator.clipboard.writeText(value);
             setDone(true);
             setTimeout(() => setDone(false), 1500);
-          } catch {}
+          } catch {
+            window.prompt("Copy this:", value); // clipboard blocked (older browsers / no permission)
+          }
         }}
       >
         {done ? <Check className="h-4 w-4 text-emerald-700" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
@@ -168,7 +170,9 @@ export function ReceiveMoney() {
                   await navigator.clipboard.writeText(message);
                   toast("Pay link copied");
                 }
-              } catch {}
+              } catch (e) {
+                if ((e as Error).name !== "AbortError") toast("Couldn't share or copy. Long-press the link to copy it.");
+              }
             }}
           >
             <Share2 className="h-4 w-4" aria-hidden /> Share or copy
