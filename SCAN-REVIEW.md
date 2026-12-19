@@ -99,3 +99,24 @@ Down from 1 high, 18 medium, 27 low. What's left, and what was done:
 | HIGH: hardcoded secret, `src/lib/rateLimit.ts:34` | **Real (but not a leak), fixed.** The salt for hashing IPs in the rate-limit table fell back to other secrets (`CRON_SECRET`, the service key) and finally to a fixed word. Now it has its own value, `RATE_LIMIT_SALT` on Vercel, with no fallback: without it, limits are counted per instance and no IPs are stored. |
 | postcss | Gone (a clean `npm ci` folder). |
 | Everything else | Same false alarms as above. The decoy routes appear in the route map (`/api/admin/export-users`, `/api/internal/keys`, `/api/debug/env`) as intended. `/api/admin/security` is protected by `adminAccess()` like the other admin routes. |
+
+## Where the admin lock is (checked 19 Dec 2026)
+
+The scanner flagged the admin routes as "no auth check" because the lock is in a helper, not in `middleware.ts` (that file only refreshes the sign-in session; it blocks nothing).
+
+- Lock: `adminAccess()` in `src/lib/admin/auth.ts`: signed in, email in `ADMIN_EMAILS`, and a recent fingerprint/face check. `ADMIN_DEMO=1` works only with no database and is not set on Vercel.
+- Called at the top of: `src/app/api/admin/investec/route.ts:15`, `src/app/api/admin/messages/[id]/route.ts:17`, `src/app/api/admin/security/route.ts:12`.
+- Live test without signing in: all three answer 401 (also with a faked Origin header); `/admin/security` sends you to the login page.
+- Not admin routes: `/api/guardian` (secret link token, 20+ characters, stored hashed, rate-limited), `/api/push` (your own session; refused while locked), `/api/pos`, `/api/scan-store`, `/api/partner/signup`, `/api/pay/[code]` (public on purpose).
+
+## Fourth scan (19 Dec 2026, 13:45): 0 critical, 0 high, 2 medium, 5 low
+
+The scanner now recognises the helper ("9 routes … call an imported auth helper"). What's left is expected:
+- DevConsole `process.env.COVEYPAY_SAFETY_KEY`: inside the copy-paste code example shown to partners, not code that runs.
+- `integrations/investec/main.js:45`: the fetch is raced against a timeout on purpose and awaited on the next line.
+- Index keys: static text split into pieces that never reorder, and the fixed iris-scan bars.
+- `simulate.mjs`: a test script against its own mock server.
+
+## Open item before real money
+
+`/api/pay/[code]` credits the link owner's (simulated) wallet as soon as the form is sent. In a live version, credit only once the bank or PayShap confirms the payment arrived, or anyone could fake incoming payments.
