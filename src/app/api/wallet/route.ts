@@ -144,7 +144,7 @@ export async function GET() {
  *   reset
  */
 export async function POST(req: NextRequest) {
-  if (!rateLimit(`wallet:${clientKey(req)}`, 60, 60_000)) {
+  if (!(await rateLimit(`wallet:${clientKey(req)}`, 60, 60_000))) {
     return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   }
   const body = await req.json().catch(() => ({}));

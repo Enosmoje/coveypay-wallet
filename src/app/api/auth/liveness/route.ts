@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "node:crypto";
 import { randomId, sign, verify } from "@/lib/security/signed";
 import { getOrCreateUser, markVerified } from "@/lib/security/session";
+import { firstUse } from "@/lib/rateLimit";
 import type {
   EyeStep,
   FaceStep,
@@ -25,7 +26,6 @@ export const runtime = "nodejs";
 const TTL_SEC = 120;
 const MIN_GAP_MS = 250; // faster than this between moves is not human
 const MIN_FACE_RATIO = 0.8; // a face must be on camera for most of the scan
-const usedTokens = new Map<string, number>(); // best-effort replay guard per server instance
 
 type TokenPayload = { jti: string; uid: string; kind: LivenessKind; steps: LivenessStep[]; iat: number };
 
@@ -74,9 +74,8 @@ export async function POST(req: NextRequest) {
     if (!result || !t) return NextResponse.json({ passed: false, reasons: ["Challenge expired. Start again."] }, { status: 400 });
     if (t.uid !== user.id) reasons.push("Challenge belongs to a different session.");
 
-    purgeUsed();
-    if (usedTokens.has(t.jti)) reasons.push("This challenge was already used.");
-    usedTokens.set(t.jti, Date.now());
+    // Each challenge works once, on any server instance (shared in the database).
+    if (!(await firstUse(`liveness:${t.jti}`, TTL_SEC * 1000 * 2))) reasons.push("This challenge was already used.");
 
     const events = Array.isArray(result.events) ? result.events : [];
     if (events.length !== t.steps.length) {
@@ -107,7 +106,3 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ error: "op must be 'challenge' or 'verify'" }, { status: 400 });
 }
 
-function purgeUsed() {
-  const cutoff = Date.now() - TTL_SEC * 1000 * 2;
-  for (const [k, v] of usedTokens) if (v < cutoff) usedTokens.delete(k);
-}

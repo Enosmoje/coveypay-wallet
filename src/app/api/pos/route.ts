@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  *   { op: "verify", token, receipt }        -> { valid } checks the customer's receipt code
  */
 export async function POST(req: NextRequest) {
-  if (!rateLimit(`pos:${clientKey(req)}`, 120, 60_000)) {
+  if (!(await rateLimit(`pos:${clientKey(req)}`, 120, 60_000))) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
   const body = await req.json().catch(() => ({}));

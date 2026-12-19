@@ -18,14 +18,14 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ code: string }> };
 
 export async function GET(req: NextRequest, { params }: Ctx) {
-  if (!rateLimit(`payget:${clientKey(req)}`, 60, 60_000)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  if (!(await rateLimit(`payget:${clientKey(req)}`, 60, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const link = await linkByCode((await params).code);
   if (!link) return NextResponse.json({ error: "This pay link doesn't exist. Check it with the person you're paying." }, { status: 404 });
   return NextResponse.json({ displayName: link.displayName, minCents: RECEIVE_MIN_CENTS, maxCents: RECEIVE_MAX_CENTS });
 }
 
 export async function POST(req: NextRequest, { params }: Ctx) {
-  if (!rateLimit(`paypost:${clientKey(req)}`, 10, 60_000)) return NextResponse.json({ error: "Too many payments. Wait a minute." }, { status: 429 });
+  if (!(await rateLimit(`paypost:${clientKey(req)}`, 10, 60_000))) return NextResponse.json({ error: "Too many payments. Wait a minute." }, { status: 429 });
   const link = await linkByCode((await params).code);
   if (!link) return NextResponse.json({ error: "This pay link doesn't exist." }, { status: 404 });
   const body = await req.json().catch(() => ({}));

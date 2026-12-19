@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   if (!pushConfigured()) return NextResponse.json({ error: "Notifications aren't set up on this server yet." }, { status: 503 });
-  if (!rateLimit(`push:${clientKey(req)}`, 20, 60_000)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  if (!(await rateLimit(`push:${clientKey(req)}`, 20, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const locked = await lockedResponse(await loadState());
   if (locked) return locked;
   const body = await req.json().catch(() => ({}));

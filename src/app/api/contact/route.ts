@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
 
     const enquiry = validate(b); // mistakes don't count towards the limits below
     const ip = clientKey(req);
-    if (!rateLimit(`contact:${ip}`, 3, 10 * 60_000)) throw new ContactError(429, "You've sent a few messages already. Please wait a few minutes.");
+    if (!(await rateLimit(`contact:${ip}`, 3, 10 * 60_000))) throw new ContactError(429, "You've sent a few messages already. Please wait a few minutes.");
     const ipHash = ipHashOf(ip);
     if ((await recentFromIp(ipHash, Date.now() - 24 * 3600_000)) >= 5) {
       throw new ContactError(429, "We've received several messages from your network today. Please email us instead.");

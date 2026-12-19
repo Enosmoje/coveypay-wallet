@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
  *   setCheckin   { enabled?, days? }         (turning it off needs a scan just now)
  */
 export async function POST(req: NextRequest) {
-  if (!rateLimit(`safety:${clientKey(req)}`, 30, 60_000)) return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
+  if (!(await rateLimit(`safety:${clientKey(req)}`, 30, 60_000))) return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   const body = await req.json().catch(() => ({}));
   let state = await loadState();
 

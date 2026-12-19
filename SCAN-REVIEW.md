@@ -42,6 +42,14 @@ Small improvements made alongside:
 ## Still open (known, not from this scan)
 
 1. Webhook signing secrets are stored as plain text in the database (needed to sign); protected by Row Level Security and the server-only key. Could add encryption with a server key.
-2. Rate limits on the app's own routes are kept in each server instance's memory, so on Vercel they're per instance (the partner API's limits are in the database and are global).
-3. Database in Stockholm; partners may require South African hosting.
-4. Google Safe Browsing is licensed for non-commercial use; switch to Google Web Risk before charging.
+2. Database in Stockholm; partners may require South African hosting.
+3. Google Safe Browsing is licensed for non-commercial use; switch to Google Web Risk before charging.
+
+## Fixed after the scan (19 Dec 2026)
+
+- **Rate limits are shared by all server instances.** They used to be kept in each instance's memory, so
+  on Vercel a "10 a minute" limit was really 10 per instance. Counts now live in the database
+  (`rate_hit` in `supabase/rate_limits.sql`, atomic, sliding window). IP addresses are stored only as
+  keyed hashes. If the database can't be reached, each instance falls back to its own memory limit.
+- **Face-check (liveness) results can't be replayed on another instance.** The "already used" check moved
+  from per-instance memory to the database (`use_token_once`).

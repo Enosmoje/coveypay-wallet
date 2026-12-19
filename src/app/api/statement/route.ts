@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 /** GET /api/statement?month=YYYY-MM&format=json|pdf|csv */
 export async function GET(req: NextRequest) {
-  if (!rateLimit(`stmt:${clientKey(req)}`, 30, 60_000)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  if (!(await rateLimit(`stmt:${clientKey(req)}`, 30, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const account = await currentAccount();
   const st = await loadState();
   const locked = await lockedResponse(st);

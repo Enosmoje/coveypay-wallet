@@ -7,7 +7,7 @@ export const maxDuration = 30;
 
 /** POST /api/scan-store { url } -> Scam Shield report */
 export async function POST(req: NextRequest) {
-  if (!rateLimit(`scan:${clientKey(req)}`, 20, 60_000)) {
+  if (!(await rateLimit(`scan:${clientKey(req)}`, 20, 60_000))) {
     return NextResponse.json({ error: "Too many scans. Wait a minute and try again." }, { status: 429 });
   }
   const body = await req.json().catch(() => ({}));

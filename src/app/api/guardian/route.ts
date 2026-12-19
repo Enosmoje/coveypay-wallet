@@ -38,7 +38,7 @@ function bad(msg = "This safety link isn't valid any more. Ask for a new one.") 
 }
 
 export async function GET(req: NextRequest) {
-  if (!rateLimit(`guardian:${clientKey(req)}`, 60, 60_000)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  if (!(await rateLimit(`guardian:${clientKey(req)}`, 60, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const c = await contactByToken(req.nextUrl.searchParams.get("t") ?? "");
   if (!c) return bad();
   await markAccepted(c);
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!rateLimit(`guardian:${clientKey(req)}`, 30, 60_000)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  if (!(await rateLimit(`guardian:${clientKey(req)}`, 30, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const body = await req.json().catch(() => ({}));
   const c = await contactByToken(String(body.t ?? ""));
   if (!c) return bad();
