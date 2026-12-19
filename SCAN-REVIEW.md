@@ -91,3 +91,11 @@ Down from 1 high, 18 medium, 27 low. What's left, and what was done:
 | JSON.parse in `scan.ts`, fetch without `res.ok` in the liveness check (low) | **Hardened** (own try/catch; `res.ok` checked). |
 | Array index keys in the store scanner (2, low) | **Fixed**: keyed by finding. The other 4 are fixed text split once, where index keys are correct. |
 | "No auth check" on 8 routes, `DevConsole` code sample, `current-password`, Investec `fetch` without await, SSRF pattern in `safeFetch.ts` | **False alarms**, unchanged; see the first table above. |
+
+## Third scan (19 Dec 2026, 13:07): 0 critical, 1 high, 11 medium, 5 low
+
+| Finding | Result |
+|---|---|
+| HIGH: hardcoded secret, `src/lib/rateLimit.ts:34` | **Real (but not a leak), fixed.** The salt for hashing IPs in the rate-limit table fell back to other secrets (`CRON_SECRET`, the service key) and finally to a fixed word. Now it has its own value, `RATE_LIMIT_SALT` on Vercel, with no fallback: without it, limits are counted per instance and no IPs are stored. |
+| postcss | Gone (a clean `npm ci` folder). |
+| Everything else | Same false alarms as above. The decoy routes appear in the route map (`/api/admin/export-users`, `/api/internal/keys`, `/api/debug/env`) as intended. `/api/admin/security` is protected by `adminAccess()` like the other admin routes. |
