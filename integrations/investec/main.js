@@ -41,6 +41,7 @@ async function cpCall(c, method, path, body, idempotencyKey, timeoutMs) {
   const headers = { Authorization: `Bearer ${c.key}`, Accept: 'application/json' };
   if (body) headers['Content-Type'] = 'application/json';
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  // Not awaited on purpose: it races the timeout below, so a slow CoveyPay never holds up a payment.
   const request = fetch(`${c.api}${path}`, {
     method,
     headers,

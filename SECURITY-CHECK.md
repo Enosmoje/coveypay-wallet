@@ -42,11 +42,8 @@ clicking through and trying to break things.
 npm audit
 ```
 
-**Expected result (checked 19 Dec 2026): 2 findings, both from the same place.** PostCSS, a CSS tool
-bundled inside Next.js 15, has known issues (high and moderate). They affect processing of
-*untrusted CSS files*; CoveyPay only processes its own CSS at build time, so the real risk is low.
-The fix is upgrading to Next.js 16, a major upgrade that needs its own testing. Don't run
-`npm audit fix --force` blindly: it does that upgrade without testing.
+Expected: **0 vulnerabilities**. (PostCSS inside Next.js is pinned to a fixed version with
+`overrides` in `package.json`.)
 
 ## 5. Secret scan (leaked keys in code or history)
 
@@ -111,17 +108,10 @@ without a restart fails early with "429 Too Many Requests" (that's the limit wor
 | Scheduled jobs | `src/lib/cron.ts`, `src/app/api/cron/*` | Secret header compared safely |
 | Database | `supabase/*.sql` | Row Level Security on every table, no access for anon users |
 
-## 9. Known limitations (already found; not yet fixed)
+## 9. Earlier scan results and known limitations
 
-1. **PostCSS inside Next.js 15** (see step 4).
-2. **Webhook address check:** the address is checked for private networks just before sending, but
-   the send looks it up again, so a fast DNS change could slip through (DNS rebinding). Fix: connect to
-   the already-checked IP address.
-3. **Webhook signing secrets are stored as plain text** in the database (they must be readable to sign).
-   They're protected by Row Level Security and the server-only key; encrypting them with a server
-   key would add a layer.
-4. **Database location:** Supabase runs in Stockholm (EU). Partners may require South African hosting.
-5. **Google Safe Browsing** is licensed for non-commercial use; switch to Google Web Risk before charging.
+See **SCAN-REVIEW.md**: every finding from the 19 Dec 2026 scan, what was fixed, why the rest are
+false alarms, and what is still open.
 
 ## 10. If you find something
 

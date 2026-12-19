@@ -106,7 +106,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ action: st
               urgent: true,
             }),
           );
-        } catch {}
+        } catch (e) {
+          console.warn("[passkey] new-device alert not sent:", (e as Error).message);
+        }
         return NextResponse.json({ verified: true, count: list.length });
       }
 

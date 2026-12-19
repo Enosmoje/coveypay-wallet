@@ -35,6 +35,7 @@ export function SecurityCenter() {
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/auth/status", { cache: "no-store" });
+    if (!res.ok) return; // keep showing the last known status
     setStatus(await res.json());
   }, []);
 

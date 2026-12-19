@@ -1,0 +1,47 @@
+# Review of the 19 Dec 2026 scan (ai-vuln-scanner)
+
+Scan of the local copy: 0 critical, 1 high, 18 medium, 27 low. Every finding was checked against the
+code. **3 were real and are fixed; the rest are false alarms or intended behaviour**, explained below
+so the next scan is easy to compare.
+
+## Fixed
+
+| Finding | What was wrong | Fix |
+|---|---|---|
+| postcss@8.4.31: 4 known vulnerabilities (medium) | Old PostCSS bundled inside Next.js 15 | `overrides` in `package.json` forces postcss 8.5.35. `npm audit`: 0 vulnerabilities. |
+| User-controlled URL fetched by the server, SSRF (medium) in `src/lib/scam/safeFetch.ts` | The private-network check ran *before* the request, and the request looked the name up again, so a fast DNS change could slip through (DNS rebinding). Webhooks had the same gap. | New `src/lib/net/publicRequest.ts` does the check *inside the connection's own DNS lookup*, so the address checked is the address connected to. Used by the store scanner and webhooks. Blocks 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16 (cloud metadata), 100.64/10, 0/8, IPv6 local ranges and names like localhost. |
+| Math.random() used for something security-sensitive (medium) in `IrisScanDemo.tsx` | Only a visual demo pattern, but no reason not to use proper randomness | `crypto.getRandomValues` |
+
+Small improvements made alongside:
+- `src/app/api/auth/passkey/[action]/route.ts`: a failed "new device added" alert is now logged instead of ignored.
+- `src/app/dashboard/security/SecurityCenter.tsx`: checks the server's answer before using it.
+- `src/lib/partner/spec.ts`: the example webhook secret now reads `whsec_<shown once: store it securely>` so it can't be mistaken for a real one.
+- `integrations/investec/main.js`: comment explaining the deliberately un-awaited request.
+
+## False alarms (no change needed)
+
+| Finding | Why it's not a problem |
+|---|---|
+| HIGH: hardcoded JWT/session secret, `spec.ts:398` | It was a shortened example in the API docs (`whsec_k3Jq…`), not a key. Now clearly a placeholder. |
+| "API route changes data with no visible auth check": admin/investec, admin/messages | Both call `adminAccess()` (allow-listed email plus a recent fingerprint/Face ID check) and check the request comes from the site itself. The scanner doesn't see checks in helper functions. |
+| … cron/checkins, cron/webhooks | Protected by a 32+ character secret header, compared in constant time (`src/lib/cron.ts`). Wrong secret: 404. |
+| … guardian | Requires the guardian's secret link token (stored only as a hash), plus rate limits. |
+| … contact, partner/signup, scan-store | Public by design (contact form, free sandbox sign-up, free store scanner), each rate-limited; the contact form also has a hidden spam trap and a minimum fill time. |
+| … pay/[code], pos | Public by design: a pay link or till code is meant to be used by someone without an account (like a PayShap request). Prototype money only; with real money, payments would come from bank rails. |
+| … push | Calls `lockedResponse()`: the app must be unlocked. |
+| Client component reads a server-only secret, `DevConsole.tsx:134` | That line is inside a code sample *shown to developers* (a string), telling them to keep the key on their server. |
+| Hardcoded secret, `login/page.tsx:137` | The word `current-password` (a browser autofill hint). |
+| Promise used without await, `investec/main.js:44` | Deliberate: the request races a timeout so a slow CoveyPay never holds up a card payment. Tested ("CoveyPay slow: approved at the 1.5 s cut-off"). |
+| User input in a Supabase `.or()`, `webhooks.ts` | The value is a timestamp made on the server, never user input. |
+| JSON.parse without try/catch, `scam/scan.ts:350` | It is inside a try/catch (the whole AI-audit function); a bad answer falls back to the rule-based checks. |
+| Circular imports (contact admin/store, partner safety/check-in) | Type-only import in one direction, and a lazy `import()` in the other; nothing runs at load time. |
+| Array index as React key (6) | The lists are built once from fixed text and never reordered, which is the case where index keys are fine. |
+| Empty catch blocks (14) | Mostly saving small preferences in the browser, which fails in private browsing; ignoring that is intended. The one that mattered (passkey alert) now logs. |
+| fetch without checking `res.ok` (3) | In the test script, and in the liveness check where any non-success answer already counts as "not verified". |
+
+## Still open (known, not from this scan)
+
+1. Webhook signing secrets are stored as plain text in the database (needed to sign); protected by Row Level Security and the server-only key. Could add encryption with a server key.
+2. Rate limits on the app's own routes are kept in each server instance's memory, so on Vercel they're per instance (the partner API's limits are in the database and are global).
+3. Database in Stockholm; partners may require South African hosting.
+4. Google Safe Browsing is licensed for non-commercial use; switch to Google Web Risk before charging.

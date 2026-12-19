@@ -1,9 +1,8 @@
 import "server-only";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
 import { after } from "next/server";
 import { adminClient, supabaseConfigured } from "@/lib/supabase/server";
+import { isPrivateHostname, publicRequest } from "@/lib/net/publicRequest";
 import { ApiError, type Body, type Mode } from "./core";
 
 /**
@@ -124,20 +123,6 @@ async function saveDelivery(d: DeliveryRow, hook: WebhookRow, ok: boolean) {
 // Local tests only; never set on Vercel.
 const allowInsecure = () => process.env.WEBHOOK_ALLOW_INSECURE === "1";
 
-function privateIp(ip: string): boolean {
-  const v = isIP(ip);
-  if (v === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
-  }
-  if (v === 6) {
-    const s = ip.toLowerCase();
-    if (s.startsWith("::ffff:")) return privateIp(s.slice(7));
-    return s === "::" || s === "::1" || s.startsWith("fc") || s.startsWith("fd") || s.startsWith("fe80");
-  }
-  return true;
-}
-
 function parseUrl(raw: unknown): URL {
   if (typeof raw !== "string" || raw.length > 500) throw new ApiError(400, "invalid_request", "`url` must be an https:// address (up to 500 characters).", { field: "url" });
   let u: URL;
@@ -150,25 +135,11 @@ function parseUrl(raw: unknown): URL {
     if (u.protocol !== "https:") throw new ApiError(400, "invalid_request", "Webhook URLs must use https://.", { field: "url" });
     if (u.port && u.port !== "443") throw new ApiError(400, "invalid_request", "Webhook URLs must use the standard https port (443).", { field: "url" });
     if (u.username || u.password) throw new ApiError(400, "invalid_request", "Don't put credentials in the URL; verify our signature instead.", { field: "url" });
-    const host = u.hostname.replace(/^\[|\]$/g, "");
-    if (isIP(host) ? privateIp(host) : /(^|\.)(localhost|local|internal|lan)$/i.test(host)) {
+    if (isPrivateHostname(u.hostname)) {
       throw new ApiError(400, "invalid_request", "Webhook URLs must be public internet addresses.", { field: "url" });
     }
   }
   return u;
-}
-
-/** Checked again at delivery time: the name could now point somewhere internal. */
-async function resolvesPublic(u: URL): Promise<boolean> {
-  if (allowInsecure()) return true;
-  const host = u.hostname.replace(/^\[|\]$/g, "");
-  if (isIP(host)) return !privateIp(host);
-  try {
-    const addrs = await lookup(host, { all: true });
-    return addrs.length > 0 && addrs.every((a) => !privateIp(a.address));
-  } catch {
-    return false;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -322,32 +293,26 @@ async function attempt(d: DeliveryRow, hook: WebhookRow): Promise<{ ok: boolean;
   let status: number | null = null;
   let error: string | null = null;
   try {
-    const u = new URL(hook.url);
-    if (!(await resolvesPublic(u))) throw new Error("URL no longer points to a public address");
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-    try {
-      const r = await fetch(u, {
-        method: "POST",
-        redirect: "manual",
-        signal: ctrl.signal,
-        headers: {
-          "content-type": "application/json",
-          "user-agent": "CoveyPay-Webhooks/1.0 (+https://coveypay.co.za/developers/reference)",
-          "webhook-id": d.event_id,
-          "webhook-timestamp": String(ts),
-          "webhook-signature": sign(hook.secret, d.event_id, ts, body),
-        },
-        body,
-      });
-      status = r.status;
-      await r.body?.cancel().catch(() => {});
-      if (status < 200 || status > 299) error = `HTTP ${status}`;
-    } finally {
-      clearTimeout(t);
-    }
+    // The private-address check happens at connect time (no DNS rebinding).
+    const r = await publicRequest(new URL(hook.url), {
+      method: "POST",
+      timeoutMs: TIMEOUT_MS,
+      maxBytes: 4_096, // the answer's body is ignored
+      allowPrivate: allowInsecure(),
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "CoveyPay-Webhooks/1.0 (+https://coveypay.co.za/developers/reference)",
+        "webhook-id": d.event_id,
+        "webhook-timestamp": String(ts),
+        "webhook-signature": sign(hook.secret, d.event_id, ts, body),
+      },
+      body,
+    });
+    status = r.status;
+    if (status < 200 || status > 299) error = `HTTP ${status}`;
   } catch (e) {
-    error = (e as Error).name === "AbortError" ? `No answer within ${TIMEOUT_MS / 1000} s` : (e as Error).message.slice(0, 200);
+    const m = (e as Error).message;
+    error = m === "Private address" ? "URL points to a private address" : m.slice(0, 200);
   }
   const ok = error === null;
   d.attempts += 1;
@@ -410,6 +375,7 @@ export async function runWebhookSweep(limit = 100): Promise<{ due: number; deliv
       .select("*")
       .eq("status", "pending")
       .lte("next_attempt_at", nowIso)
+      // `stale` is an ISO time made here on the server, never user input.
       .or(`attempts.gt.0,created_at.lt.${stale}`)
       .order("next_attempt_at")
       .limit(limit)

@@ -36,7 +36,7 @@ export function IrisScanDemo() {
     drawIris(canvas, video, iris, t, p);
     if (p >= 1) {
       doneRef.current = true;
-      setCode(Array.from({ length: 64 }, () => Math.random()));
+      setCode(Array.from(crypto.getRandomValues(new Uint8Array(64)), (b) => b / 255));
       setStatus("done");
     }
   }, []);

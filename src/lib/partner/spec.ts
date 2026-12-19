@@ -395,7 +395,7 @@ export const ENDPOINTS: Endpoint[] = [
       { name: "url", type: "string", required: true, text: "A public `https://` address on port 443." },
       { name: "events", type: "array", text: "Event types to receive, or `[\"*\"]` for all (the default)." },
     ],
-    response: { ...webhookExample, secret: "whsec_k3Jq…" },
+    response: { ...webhookExample, secret: "whsec_<shown once: store it securely>" },
     idempotent: true,
   },
   {
