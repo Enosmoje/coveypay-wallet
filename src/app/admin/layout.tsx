@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Inbox, Landmark } from "lucide-react";
+import { Inbox, Landmark, ShieldAlert } from "lucide-react";
 import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Admin · CoveyPay", robots: { index: false, follow: false } };
@@ -13,13 +13,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Logo dark />
           <nav aria-label="Admin" className="flex items-center gap-1">
             <Link href="/admin/messages" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-silver-100 hover:bg-white/10">
-              <Inbox className="h-4 w-4" aria-hidden /> Inbox
+              <Inbox className="h-4 w-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Inbox</span>
             </Link>
             <Link
               href="/admin/integrations/investec"
               className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-silver-100 hover:bg-white/10"
             >
-              <Landmark className="h-4 w-4" aria-hidden /> Investec
+              <Landmark className="h-4 w-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Investec</span>
+            </Link>
+            <Link href="/admin/security" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-silver-100 hover:bg-white/10">
+              <ShieldAlert className="h-4 w-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Security</span>
             </Link>
           </nav>
         </div>

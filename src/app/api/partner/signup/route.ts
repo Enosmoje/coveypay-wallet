@@ -1,10 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ApiError, createSandboxPartner } from "@/lib/partner/core";
+import { publicGate } from "@/lib/security/traps";
 
 /** Self-serve sandbox key: company + email in, a cps_test_ key out (shown once). */
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const blocked = await publicGate(req);
+  if (blocked) return blocked;
   try {
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";

@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
 import { ContactError, emailEnquiry, ipHashOf, recentFromIp, saveEnquiry, validate } from "@/lib/contact/store";
+import { publicGate } from "@/lib/security/traps";
 
 /** Website contact form. */
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const blocked = await publicGate(req);
+  if (blocked) return blocked;
   try {
     const raw = await req.text();
     if (raw.length > 12_000) throw new ContactError(413, "That message is too long.");

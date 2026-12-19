@@ -40,6 +40,7 @@ import { quoteUsd } from "@/lib/wallet/rules";
 import { preparePush, type PushPayload } from "@/lib/push";
 import { centsToUsd, centsToZar } from "@/lib/money";
 import type { BudgetAlert, LedgerEntry, WalletState } from "@/lib/wallet/types";
+import { accountGate } from "@/lib/security/traps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -121,6 +122,8 @@ async function snapshot(state: WalletState) {
 
 /** GET /api/wallet -> wallet, cards (masked), ledger, FX rate, step-up status, settings */
 export async function GET() {
+  const blocked = await accountGate((await currentAccount())?.id);
+  if (blocked) return blocked;
   const loaded = await loadState();
   const locked = await lockedResponse(loaded);
   if (locked) return locked;
@@ -144,6 +147,8 @@ export async function GET() {
  *   reset
  */
 export async function POST(req: NextRequest) {
+  const blocked = await accountGate((await currentAccount())?.id);
+  if (blocked) return blocked;
   if (!(await rateLimit(`wallet:${clientKey(req)}`, 60, 60_000))) {
     return NextResponse.json({ error: "Slow down a little." }, { status: 429 });
   }

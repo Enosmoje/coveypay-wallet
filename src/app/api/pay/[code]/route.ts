@@ -4,6 +4,7 @@ import { WalletError } from "@/lib/wallet/engine";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
 import { shortCode } from "@/lib/security/signed";
 import { notifyRecipient } from "@/lib/receive/notify";
+import { publicGate } from "@/lib/security/traps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ code: string }> };
 
 export async function GET(req: NextRequest, { params }: Ctx) {
+  const blocked = await publicGate(req);
+  if (blocked) return blocked;
   if (!(await rateLimit(`payget:${clientKey(req)}`, 60, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const link = await linkByCode((await params).code);
   if (!link) return NextResponse.json({ error: "This pay link doesn't exist. Check it with the person you're paying." }, { status: 404 });
@@ -25,6 +28,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 }
 
 export async function POST(req: NextRequest, { params }: Ctx) {
+  const blocked = await publicGate(req);
+  if (blocked) return blocked;
   if (!(await rateLimit(`paypost:${clientKey(req)}`, 10, 60_000))) return NextResponse.json({ error: "Too many payments. Wait a minute." }, { status: 429 });
   const link = await linkByCode((await params).code);
   if (!link) return NextResponse.json({ error: "This pay link doesn't exist." }, { status: 404 });

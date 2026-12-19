@@ -106,7 +106,8 @@ without a restart fails early with "429 Too Many Requests" (that's the limit wor
 | Guardian links | `src/app/api/guardian`, `src/app/guardian/*` | Tokens are long, random and stored as hashes |
 | Email in / admin | `src/lib/contact/*`, `src/app/api/inbound`, `src/lib/admin/*`, `src/app/admin/*` | Webhook signature check, admin needs allow-list + recent passkey |
 | Scheduled jobs | `src/lib/cron.ts`, `src/app/api/cron/*` | Secret header compared safely |
-| Database | `supabase/*.sql` | Row Level Security on every table, no access for anon users |
+| Honeypots / blocks | `src/lib/security/traps.ts`, `src/lib/security/decoyRoute.ts`, `supabase/security_traps.sql` | Decoys are deliberate (see SCAN-REVIEW.md); blocks never touch safety features |
+| Database | `supabase/*.sql` | Row Level Security on every table; the only things open to the public key are the decoys |
 
 ## 9. Earlier scan results and known limitations
 

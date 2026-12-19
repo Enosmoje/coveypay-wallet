@@ -7,12 +7,15 @@ import { loadState, toPublic } from "@/lib/wallet/store";
 import { availableMonths, buildStatement, monthOf, statementCsv } from "@/lib/wallet/statement";
 import { statementPdf } from "@/lib/wallet/statementPdf";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
+import { accountGate } from "@/lib/security/traps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** GET /api/statement?month=YYYY-MM&format=json|pdf|csv */
 export async function GET(req: NextRequest) {
+  const blocked = await accountGate((await currentAccount())?.id);
+  if (blocked) return blocked;
   if (!(await rateLimit(`stmt:${clientKey(req)}`, 30, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const account = await currentAccount();
   const st = await loadState();

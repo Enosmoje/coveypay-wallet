@@ -53,3 +53,26 @@ Small improvements made alongside:
   keyed hashes. If the database can't be reached, each instance falls back to its own memory limit.
 - **Face-check (liveness) results can't be replayed on another instance.** The "already used" check moved
   from per-instance memory to the database (`use_token_once`).
+
+## Added: honeypots and tripwires (19 Dec 2026)
+
+Adapted from the honeypot / shadow-block migrations used on other sites (`supabase/security_traps.sql`,
+`src/lib/security/traps.ts`). **Your next scan will flag these on purpose**: they are decoys.
+
+- **Database decoys** reachable with the public sign-in key: functions `admin_export_users`,
+  `get_all_wallets`, `get_all_payments`, `export_database`, `list_api_keys`, and a fake credentials
+  view `api_credentials`. Calling any of them logs the caller and blocks their IP (and signed-in
+  account). Expected scanner/advisor notes: "security definer function executable by anon" and
+  "security definer view". That is the point; they only write a log row.
+- **Canary key**: the fake credentials view hands out a `cps_live_…` key kept in Supabase Vault (not in
+  this code). Anyone who *uses* it on the Safety API trips a second wire. The app only knows its SHA-256
+  (`HONEYTOKEN_KEY_SHA256`).
+- **Decoy API routes**: `/api/admin/export-users`, `/api/internal/keys`, `/api/debug/env`, listed in
+  robots.txt as a lure. Expected scanner note: "route with no auth check".
+- **Shadow block** (enforced by the app, since the app uses the service role): a blocked caller gets a
+  1–2 s delay and "Something went wrong. Please try again in a moment." IPs: 24 hours, public endpoints
+  only (mobile networks share IPs). Accounts: until an admin lifts it, on signed-in endpoints.
+- **Never blocked**: Safety PIN / duress, guardian alerts, check-in, the partner Safety API, sign-in.
+- **Alerts**: a digest email to `CONTACT_TO_EMAIL` at most every 15 minutes for database trips, the
+  canary key and signed-in accounts (anonymous decoy-route hits from internet scanners are logged only).
+- **Admin**: `/admin/security` lists trips and blocks, with Unblock buttons. Events are kept 90 days.

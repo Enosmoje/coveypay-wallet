@@ -3,6 +3,8 @@ import { listSubscriptions, preparePush, pushConfigured, removeSubscription, sav
 import { lockedResponse } from "@/lib/security/lock";
 import { loadState } from "@/lib/wallet/store";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
+import { accountGate } from "@/lib/security/traps";
+import { currentAccount } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +27,8 @@ export async function GET(req: NextRequest) {
  *      { op: "test" }
  */
 export async function POST(req: NextRequest) {
+  const blocked = await accountGate((await currentAccount())?.id);
+  if (blocked) return blocked;
   if (!pushConfigured()) return NextResponse.json({ error: "Notifications aren't set up on this server yet." }, { status: 503 });
   if (!(await rateLimit(`push:${clientKey(req)}`, 20, 60_000))) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   const locked = await lockedResponse(await loadState());

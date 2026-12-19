@@ -26,6 +26,7 @@ import {
 import { openApiSpec } from "@/lib/partner/spec";
 import { getIncident, incidentJson, listIncidents } from "@/lib/partner/incidents";
 import { createWebhook, deleteWebhook, listDeliveries, listWebhooks, testWebhook } from "@/lib/partner/webhooks";
+import { isCanaryKey, recordTrip } from "@/lib/security/traps";
 
 /** CoveyPay Safety API v1. Reference: /developers, spec: /api/partner/v1/openapi.json */
 
@@ -134,6 +135,12 @@ async function handle(req: NextRequest, ctx: Ctx) {
     const route = matches.find((r) => r.method === req.method);
     if (!route) throw new ApiError(405, "method_not_allowed", `Use ${matches.map((r) => r.method).join(" or ")} for /v1/${path}.`);
 
+    if (isCanaryKey(req.headers.get("authorization"))) {
+      // The key only exists in the fake credentials table: whoever holds it got it by probing our database.
+      await recordTrip(req, "honeytoken_used", `canary partner key used: ${req.method} /${path}`);
+      await new Promise((r) => setTimeout(r, 1000 + Math.random() * 1000));
+      throw new ApiError(401, "invalid_api_key", "That API key isn't valid. Check it in your dashboard.");
+    }
     const partner = await authenticate(req.headers.get("authorization"));
 
     let raw = "";

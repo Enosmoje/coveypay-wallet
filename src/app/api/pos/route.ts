@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPosRequest, isPosPaid, POS_TTL_SEC, readPosRequest, receiptFor } from "@/lib/pos";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
+import { publicGate } from "@/lib/security/traps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
  *   { op: "verify", token, receipt }        -> { valid } checks the customer's receipt code
  */
 export async function POST(req: NextRequest) {
+  const blocked = await publicGate(req);
+  if (blocked) return blocked;
   if (!(await rateLimit(`pos:${clientKey(req)}`, 120, 60_000))) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
